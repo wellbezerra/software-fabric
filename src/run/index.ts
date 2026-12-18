@@ -22,6 +22,11 @@ const USAGE =
   'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]';
 const helperScript = fileURLToPath(new URL('../../scripts/otel-headers.ts', import.meta.url));
 
+/** Single-quotes a path for a POSIX shell, escaping embedded single quotes. */
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function usage(message: string): LedgerError {
   return new LedgerError(`${message}\n${USAGE}`, 2);
 }
@@ -48,8 +53,8 @@ function parseArgs(args: string[]) {
   if (tool === 'codex') throw usage('--tool codex is unsupported until SPEC-016');
   if (tool !== 'claude') throw usage(`unsupported tool: ${tool}`);
   const minutes = values.get('--timeout-minutes');
-  if (minutes !== undefined && !/^[1-9]\d*$/.test(minutes))
-    throw usage('--timeout-minutes must be a positive integer');
+  if ((minutes !== undefined && !/^[1-9]\d*$/.test(minutes)) || Number(minutes) > 1440)
+    throw usage('--timeout-minutes must be an integer from 1 to 1440');
   return { role: role as WorkRole, id, minutes: minutes === undefined ? 60 : Number(minutes) };
 }
 
@@ -134,7 +139,7 @@ export async function runCommand(
   const helper =
     telemetry.endpoint === null
       ? null
-      : `${JSON.stringify(process.execPath)} ${JSON.stringify(helperScript)}`;
+      : `${shellQuote(process.execPath)} ${shellQuote(helperScript)}`;
   writeFileSync(
     settingsFile,
     `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,

@@ -267,12 +267,12 @@ ledger or submits.
   (`otelHeadersHelper`) prints the bearer header from `LANGWATCH_INGEST_KEY_FILE` (default
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
   else `{}`. The key is never in arguments, environment, records or diagnostics.
-- Timeout: 60 minutes, or `--timeout-minutes N`; the whole process tree is killed.
+- Timeout: 60 min, or `--timeout-minutes 1..1440`; the whole process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`,
   `outcome`, `failure`, `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (diagnostic on stderr, record
   written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
-- Code: `runCommand(root, schemas, args, { launcher })` takes a `Launcher` (`src/run/types.ts`).
+- Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`); sandbox: `docs/run.md`.
 
 ## Deliver a validated spec
 

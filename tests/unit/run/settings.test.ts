@@ -41,6 +41,16 @@ it.each([
     ]),
   );
   expect(settings.otelHeadersHelper).toBeUndefined();
+  expect(settings.sandbox).toEqual({
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+    autoAllowBashIfSandboxed: true,
+    network: { allowedDomains: [] },
+  });
+  expect(settings.permissions.deny).toEqual(
+    expect.arrayContaining(['Bash(git add -f:*)', 'Bash(git add --force:*)', 'Bash(curl:*)']),
+  );
 });
 
 it('names the headers helper only when given', () => {

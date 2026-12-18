@@ -9,6 +9,8 @@ const DENIED = [
   'Bash(gh:*)',
   'Bash(curl:*)',
   'Bash(wget:*)',
+  'Bash(git add -f:*)',
+  'Bash(git add --force:*)',
   'WebFetch',
   'WebSearch',
 ];
@@ -36,8 +38,18 @@ export function buildSettings(
   resultFile: string,
   helper: string | null,
 ): ClaudeSettings {
+  // `./` resolves against the session cwd, which is the worktree.
   const edits = [...packet.writes.map((glob) => `./${glob}`), `/${resultFile}`];
   const settings: ClaudeSettings = {
+    // The OS sandbox enforces the deny rules for node, npm and anything they spawn; with no
+    // allowed domains a push or fetch fails at the network level.
+    sandbox: {
+      enabled: true,
+      failIfUnavailable: true,
+      allowUnsandboxedCommands: false,
+      autoAllowBashIfSandboxed: true,
+      network: { allowedDomains: [] },
+    },
     permissions: {
       allow: [...edits.flatMap((glob) => [`Edit(${glob})`, `Write(${glob})`]), ...ALLOWED_TOOLS],
       deny: DENIED,

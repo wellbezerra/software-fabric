@@ -48,6 +48,14 @@ export interface RunOptions {
 
 /** Claude Code settings JSON generated per run. */
 export interface ClaudeSettings {
+  /** OS-level sandbox that enforces the permission rules for every spawned command. */
+  sandbox: {
+    enabled: true;
+    failIfUnavailable: true;
+    allowUnsandboxedCommands: false;
+    autoAllowBashIfSandboxed: true;
+    network: { allowedDomains: string[] };
+  };
   permissions: { allow: string[]; deny: string[] };
   /** Command that prints the OTLP headers, present only when telemetry is on. */
   otelHeadersHelper?: string;

@@ -339,3 +339,32 @@ it('AC8 exits 2 and names the problem for bad usage', () => {
   }
   expect(existsSync(join(cwd, '.factory'))).toBe(false);
 });
+
+it('AC8 bounds --timeout-minutes to 1..1440 and quotes the helper command', async () => {
+  const packet = approveAndNext();
+  for (const bad of ['0', '1441', '1.5', '-1', 'abc', '99999999']) {
+    const { launcher, calls } = fake(packet);
+    await expect(
+      runCommand(cwd, schemas, [...args(), '--timeout-minutes', bad], { launcher, env: env() }),
+    ).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining('1 to 1440') });
+    expect(calls).toHaveLength(0);
+  }
+  for (const [good, ms] of [
+    ['1', 60_000],
+    ['1440', 86_400_000],
+  ] as const) {
+    const { launcher, calls } = fake(packet);
+    await runCommand(cwd, schemas, [...args(), '--timeout-minutes', good], {
+      launcher,
+      env: env(),
+    });
+    expect((calls[0] as LaunchSpec).timeoutMs).toBe(ms);
+  }
+  const { launcher, calls } = fake(packet);
+  await runCommand(cwd, schemas, args(), {
+    launcher,
+    env: env({ LANGWATCH_OTEL_ENDPOINT: endpoint }),
+  });
+  const file = (calls[0] as LaunchSpec).args.at(-1) as string;
+  expect(JSON.parse(readFileSync(file, 'utf8')).otelHeadersHelper).toMatch(/^'.*' '.*'$/);
+});
