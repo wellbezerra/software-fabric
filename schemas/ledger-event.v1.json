@@ -33,19 +33,321 @@
     }
   },
   "properties": {
-    "schema": { "const": "ledger-event.v1" },
-    "ts": { "type": "string", "format": "date-time" },
-    "spec": { "type": "string", "pattern": "^SPEC-\\d{3}$" },
-    "issue": { "type": "integer", "minimum": 1 },
-    "from": { "oneOf": [{ "$ref": "#/$defs/state" }, { "type": "null" }] },
-    "to": { "$ref": "#/$defs/state" },
+    "schema": {
+      "const": "ledger-event.v1"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^SPEC-\\d{3}$"
+    },
+    "issue": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "from": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/state"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "to": {
+      "$ref": "#/$defs/state"
+    },
     "role": {
       "enum": ["planner", "implementer", "validator", "reviewer", "pr-reviewer"]
     },
-    "model": { "type": "string", "minLength": 1 },
-    "tool": { "type": "string", "minLength": 1 },
-    "verdict": { "type": ["string", "null"], "minLength": 1 },
-    "notes": { "type": ["string", "null"] },
-    "prev": { "oneOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] }
-  }
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verdict": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "notes": {
+      "type": ["string", "null"]
+    },
+    "prev": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pr": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "merge_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "scope_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "gate": {
+      "enum": ["gate:fast", "gate:full"]
+    },
+    "exit_code": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "deviations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "reason"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^AC[0-9]+$"
+          },
+          "status": {
+            "enum": ["pass", "fail", "deferred"]
+          }
+        }
+      }
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "failure": {
+      "enum": ["implementation", "test"]
+    },
+    "validatorAssignment": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "dependentRequired": {
+    "exit_code": ["gate", "sha"],
+    "gate": ["exit_code", "sha"]
+  },
+  "allOf": [
+    {
+      "if": { "required": ["pr"] },
+      "then": { "properties": { "to": { "enum": ["awaiting_merge", "merged"] } } }
+    },
+    {
+      "if": { "required": ["merge_sha"] },
+      "then": { "required": ["pr"], "properties": { "to": { "const": "merged" } } }
+    },
+    {
+      "if": { "required": ["scope_sha256"] },
+      "then": { "properties": { "to": { "const": "approved" } } }
+    },
+    {
+      "if": {
+        "required": ["from"],
+        "properties": {
+          "from": {
+            "const": "implementing"
+          }
+        }
+      },
+      "then": {
+        "required": ["gate"],
+        "properties": {
+          "gate": {
+            "const": "gate:fast"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["from"],
+        "properties": {
+          "from": {
+            "const": "validating"
+          }
+        }
+      },
+      "then": {
+        "required": ["gate", "round"],
+        "properties": {
+          "gate": {
+            "const": "gate:full"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["from", "to"],
+        "properties": {
+          "from": {
+            "const": "implementing"
+          },
+          "to": {
+            "const": "validating"
+          }
+        }
+      },
+      "then": {
+        "required": ["deviations"]
+      }
+    },
+    {
+      "if": {
+        "required": ["to"],
+        "properties": {
+          "to": {
+            "const": "validating"
+          }
+        }
+      },
+      "then": {
+        "required": ["round", "sha"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "to": {
+            "enum": ["reviewing", "awaiting_merge", "merged"]
+          }
+        }
+      },
+      "then": {
+        "required": ["sha"]
+      }
+    },
+    {
+      "if": {
+        "required": ["to"],
+        "properties": {
+          "to": {
+            "const": "reviewing"
+          }
+        }
+      },
+      "then": {
+        "required": ["criteria"],
+        "properties": {
+          "exit_code": {
+            "const": 0
+          },
+          "verdict": {
+            "const": "VALIDATED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["failure"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["from", "to"],
+            "properties": {
+              "from": {
+                "const": "validating"
+              },
+              "to": {
+                "const": "blocked"
+              }
+            }
+          },
+          {
+            "required": ["from", "to", "failure"],
+            "properties": {
+              "from": {
+                "const": "blocked"
+              },
+              "to": {
+                "const": "validating"
+              },
+              "failure": {
+                "const": "test"
+              }
+            }
+          },
+          {
+            "required": ["from", "to", "failure"],
+            "properties": {
+              "from": {
+                "const": "blocked"
+              },
+              "to": {
+                "const": "implementing"
+              },
+              "failure": {
+                "const": "implementation"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": ["gate"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["from", "gate"],
+            "properties": {
+              "from": {
+                "const": "implementing"
+              },
+              "gate": {
+                "const": "gate:fast"
+              }
+            }
+          },
+          {
+            "required": ["from", "gate"],
+            "properties": {
+              "from": {
+                "const": "validating"
+              },
+              "gate": {
+                "const": "gate:full"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
 }

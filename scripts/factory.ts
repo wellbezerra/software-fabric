@@ -1,3 +1,8 @@
+// node scripts/factory.ts challenge SPEC-NNN
+// node scripts/factory.ts approve SPEC-NNN
+// node scripts/factory.ts sync SPEC-NNN
+// node scripts/factory.ts release prepare|finalize vX.Y.Z
+// node scripts/factory.ts ledger verify SPEC-NNN
 // node scripts/factory.ts validate <file>...
 // node scripts/factory.ts check [<file>...]
 // node scripts/factory.ts models check [--file <path>]
@@ -7,13 +12,18 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadSchemas, validateText } from '../src/contracts/index.ts';
+import { LedgerError, verify } from '../src/ledger/index.ts';
 import {
   checkModelsText,
   checkResultIndependence,
   getModel,
   type ModelResult,
 } from '../src/models/index.ts';
+import { releaseCommand } from '../src/release/command.ts';
 import { checkSpec } from '../src/specs/index.ts';
+import { deliveryCommand } from '../src/workflow/delivery.ts';
+import { workflow } from '../src/workflow/index.ts';
+import { projectCommand, syncAfterTransition } from '../src/workflow/project.ts';
 
 const schemaDir = fileURLToPath(new URL('../schemas/', import.meta.url));
 
@@ -99,49 +109,137 @@ function independenceCommand(args: string[]): void {
   process.exit(problems > 0 ? 1 : 0);
 }
 
-const [command, ...args] = process.argv.slice(2);
-if (command === 'models') modelsCommand(args);
-if (command === 'independence') independenceCommand(args);
-if (command !== 'validate' && command !== 'check') {
-  console.error(
-    'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ...',
-  );
-  process.exit(2);
-}
-let files = args;
-if (command === 'validate' && files.length === 0) {
-  console.error('usage: factory.ts validate <file>...');
-  process.exit(2);
-}
-if (command === 'check' && files.length === 0) {
-  const dir = 'docs/specs';
-  try {
-    files = readdirSync(dir)
-      .filter((f) => /^SPEC-.*\.md$/.test(f))
-      .sort()
-      .map((f) => `${dir}/${f}`);
-  } catch {
-    files = [];
-  }
-}
-const schemas = loadSchemas(schemaDir);
-const specSchema = schemas.get('spec.v1');
-let problems = 0;
-for (const file of files) {
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch (e) {
-    console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+function ledgerCommand(args: string[]): never {
+  const [sub, spec] = args;
+  if (sub !== 'verify' || !spec || !/^SPEC-\d{3}$/.test(spec) || args.length !== 2) {
+    console.error('usage: factory.ts ledger verify SPEC-NNN');
     process.exit(2);
   }
-  const found =
-    command === 'check' && specSchema
-      ? checkSpec(file, text, specSchema)
-      : validateText(schemas, file, text);
-  for (const line of found) {
-    console.log(line);
-    problems++;
+  try {
+    verify(process.cwd(), spec);
+    process.exit(0);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 2);
   }
 }
-process.exitCode = problems > 0 ? 1 : 0;
+
+const [command, ...args] = process.argv.slice(2);
+const token = process.env.GITHUB_APP_TOKEN;
+delete process.env.GITHUB_APP_TOKEN;
+if (command === 'sync') {
+  try {
+    const data = await projectCommand(
+      process.cwd(),
+      loadSchemas(schemaDir),
+      args,
+      undefined,
+      token,
+    );
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(0));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError && error.message.startsWith('usage:') ? 2 : 1);
+  }
+} else if (command === 'release') {
+  try {
+    const data = await releaseCommand(process.cwd(), args, { token });
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(0));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 1);
+  }
+} else if (command === 'publish' || command === 'merge') {
+  try {
+    const root = process.cwd();
+    const schemas = loadSchemas(schemaDir);
+    const { data, exitCode } = await deliveryCommand(
+      root,
+      schemas,
+      command,
+      args,
+      undefined,
+      token,
+    );
+    const syncExit = args[0] ? await syncAfterTransition(root, schemas, args[0], token) : 0;
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode || syncExit));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 1);
+  }
+} else if (
+  command === 'new' ||
+  command === 'status' ||
+  command === 'challenge' ||
+  command === 'approve' ||
+  command === 'next' ||
+  command === 'submit'
+) {
+  try {
+    const root = process.cwd();
+    const schemas = loadSchemas(schemaDir);
+    const { data, exitCode } = workflow(root, schemas, command, args);
+    const syncExit =
+      command !== 'status' && command !== 'challenge' && args[0]
+        ? await syncAfterTransition(root, schemas, args[0], token)
+        : 0;
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode || syncExit));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 2);
+  }
+} else if (command === 'ledger') ledgerCommand(args);
+else if (command === 'models') modelsCommand(args);
+else if (command === 'independence') independenceCommand(args);
+else runContractCommand(command, args);
+
+function runContractCommand(command: string | undefined, args: string[]) {
+  if (command !== 'validate' && command !== 'check') {
+    console.error(
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | release prepare|finalize vX.Y.Z',
+    );
+    process.exit(2);
+  }
+  let files = args;
+  if (command === 'validate' && files.length === 0) {
+    console.error('usage: factory.ts validate <file>...');
+    process.exit(2);
+  }
+  if (command === 'check' && files.length === 0) {
+    const dir = 'docs/specs';
+    try {
+      files = readdirSync(dir)
+        .filter((f) => /^SPEC-.*\.md$/.test(f))
+        .sort()
+        .map((f) => `${dir}/${f}`);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        console.error(`${dir}: cannot read directory (${code})`);
+        process.exit(2);
+      }
+      files = [];
+    }
+  }
+  const schemas = loadSchemas(schemaDir);
+  const specSchema = schemas.get('spec.v1');
+  let problems = 0;
+  for (const file of files) {
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (e) {
+      console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+      process.exit(2);
+    }
+    const found =
+      command === 'check' && specSchema
+        ? checkSpec(file, text, specSchema)
+        : validateText(schemas, file, text);
+    for (const line of found) {
+      console.log(line);
+      problems++;
+    }
+  }
+  process.exitCode = problems > 0 ? 1 : 0;
+}

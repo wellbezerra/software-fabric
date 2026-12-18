@@ -85,6 +85,54 @@ tag (breaking change: major, `feat`: minor, else patch; the first release is `v0
 the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
 that already has a release tag creates nothing.
 
+### Owner-reviewed releases
+
+`factory release prepare vX.Y.Z` and `factory release finalize vX.Y.Z` (exit 0 on completion, 1 on
+refusal, 2 on usage error; diagnostics on stderr, a JSON result on stdout). The factory must be armed
+(`armed: true`) and `GITHUB_APP_TOKEN` must be provided by the launcher; it is never printed. The
+factory never approves and never merges into `main`: the owner approves the exact head and merges.
+
+Configuration in `factory.yaml`, besides `github.owner`, `github.repo` and `github.appId`:
+
+```yaml
+release:
+  owner: <login> # assignee, approver and merger of the release PR
+  priority: <label> # priority label next to `release`
+  milestone: M2 # milestone title, or an `M<n>` prefix of one
+  status: In review # Project #6 Status (default "In review")
+  sprint: Sprint 1 # Project #6 Sprint (defaults to project.sprint)
+  issues: [20, 21] # extra batch issues (rules, decisions) to link
+```
+
+`prepare` (idempotent): reads the develop head, takes the commits since the previous `vX.Y.Z` tag
+reachable from it, requires every `SPEC-NNN` in them to be merged in its verified ledger, and writes
+the batch manifest `.factory/releases/vX.Y.Z.json` (commits, specs with issues, sorted batch issues,
+sha256 digest; it is outside the PR body and byte-stable for the same develop head). It then creates or
+reuses the single open develop to main PR titled `Release vX.Y.Z` (body: the changelog) and reconciles
+the owner assignee, the `release` and priority labels, the milestone and the Project #6 Workspace,
+Kind (`infra`), Status and Sprint. Last, every batch issue must be in the PR Development field
+(`closingIssuesReferences`); body references do not count. Each missing link is reported on its own
+line and prepare exits 1 so the orchestrator can link it in the UI.
+
+`finalize` refuses (exit 1, no tag, no label) while the PR is open, its base is not `main`, the manifest
+is stale (head moved or the recomputed batch differs), the owner has no approving review on the exact
+head, the PR was not merged by the owner, or Development links are missing. Otherwise it tags the
+merge commit `vX.Y.Z` and adds the label `vX.Y.Z` to exactly the manifest spec issues.
+
+Retry: finalize rereads the remote first. A tag already at the merge commit and labels already present
+are reused and not repeated; a tag at another commit refuses and is never moved; an issue outside the
+manifest already carrying the version label refuses. Re-running prepare reuses the open PR and the
+manifest, and only writes what differs.
+
+Evidence: the verified ledgers of the batch specs, the owner review on the exact head, the merge
+performed by the owner into `main`, and the Development field of the PR. Programmatic use:
+`prepareRelease`, `finalizeRelease` and `releaseCommand` in `src/release/command.ts`, with an injected
+`ReleaseAdapter` (`src/release/types.ts`) for offline tests.
+
+Both commands print a JSON result: `prepare` gives `{version, pull, created, manifest, digest}` and
+`finalize` gives `{version, pull, tag, tagCreated, labeled}`, where `tag` is the commit SHA the tag points
+to (the tag name is `version`) and `labeled` lists only the issues labeled by that run.
+
 ## Contracts
 
 Everything an agent hands to the factory, and everything the factory hands to an agent or writes as
@@ -125,3 +173,149 @@ node scripts/factory.ts independence <implementer-result> <other-result>...
 ```
 
 `models check` (`npm run check:models`) reads `models.yaml` from the current directory when no file is given, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 is clean, 1 is problems, 2 is a usage error, an unreadable file, or an unknown role or rail.
+
+## Ledger verification
+
+Run `npm run --silent factory -- ledger verify SPEC-NNN` to verify a spec's ledger.
+Valid history exits silently with status 0. Invalid history reports the first invalid
+line and exits 1. Usage errors and unreadable input exit 2. The SHA-256 links detect
+broken history links. The ledger tip has no external authentication.
+
+The factory starts disarmed with `armed: false` in `factory.yaml`. Only boolean
+`true` enables transitions. Verification works in either configuration.
+
+The factory captures the Git HEAD and exit code of the fast and full gates in a
+clean checkout. It records implementer deviations before validation begins, and
+every completed full gate records its round and evidence. A nonzero gate blocks
+progress. After a failed full run, an implementation defect returns to implementation
+for a corrected delivery. A test defect requires a corrected checkout and a fresh
+validator assignment. The next numbered round reruns the full gate. Review requires
+a first-run pass with complete validation evidence for the tested HEAD.
+
+## Local workflow
+
+Use the factory CLI from a repository checkout. It starts disarmed. With
+`armed: true` in `factory.yaml`, `new` creates a draft and its ledger event,
+`next` issues an assignment, and `submit` processes its result. `status`
+verifies the ledger and reports its state, tip, latest validation round, and
+whether the factory is armed. It also works while disarmed.
+
+```sh
+node scripts/factory.ts new SPEC-014 local-example --title 'Local example' --milestone M2 --issue 42
+node scripts/factory.ts status SPEC-014
+# Edit the draft and send the challenge JSON to the owner.
+node scripts/factory.ts challenge SPEC-014
+# Pipe the external signer’s token output into node scripts/factory.ts approve SPEC-014.
+node scripts/factory.ts next SPEC-014 --rail openai
+# Run the assigned role and save its result.v1 JSON at the packet's result_path.
+node scripts/factory.ts submit SPEC-014
+# Repeat next and submit for validation and PR review as the ledger advances.
+```
+
+The owner signs the exact challenge JSON bytes with Ed25519 outside the checkout,
+omitting the trailing line feed. The owner encodes the JSON bytes and signature
+separately as unpadded base64url and joins them with a period. The challenge
+expires after 15 minutes and includes the ledger tip, exact spec digest, and
+ordered protected paths.
+
+The trusted factory process sets `FACTORY_OWNER_PUBLIC_KEY` to an absolute path
+to the owner's Ed25519 public key in PEM format outside the checkout. Keep the
+private key in the external signer and the public key configuration under trusted
+operator control. Supply the token only on stdin, with at most one terminal
+newline. The factory verifies the signature and scope under the ledger lock and
+records the spec digest on the approved event. Consuming the draft tip prevents
+a replay from appending another approval.
+
+Both `next` and `submit` refuse spec bytes that differ from the approved
+digest, including changes to protected paths. Historical approval records without
+a digest still verify as ledger history, but cannot start or advance work. PR
+review approval moves the spec to `awaiting_merge`.
+
+`next` prints a `packet.v1` object and stores it at
+`.factory/packets/<id>/<tip>.json`. It uses the default rail from `models.yaml`
+when issuing a new assignment without `--rail`. A repeat at the same ledger tip
+and HEAD reuses the packet. Put the matching result at the packet's
+`result_path`, `.factory/results/<id>/<tip>.json`.
+
+`submit` checks the assignment and result before running `gate:fast` for
+implementation or `gate:full` for validation. A validation delivery can include
+separate commits confined to that spec's acceptance directory. The factory tests
+the exact delivery SHA. A blocked outcome records the attempt and exits 1. Use
+`submit SPEC-NNN --failure implementation` or `--failure test` to classify a
+blocked validation. Recovering from a blocked state requires a separate action.
+
+`new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to
+stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
+required inputs.
+
+## Deliver a validated spec
+
+Run `factory publish SPEC-NNN` in the clean, validated spec branch. With
+`armed: true`, set `github.owner`, `github.repo` and the numeric `github.appId`
+in `factory.yaml`. The checked-out repository's `origin` must match. The trusted
+launcher supplies the short-lived GitHub App installation token through
+`GITHUB_APP_TOKEN`. The App needs access to the configured repository with
+Contents, Pull requests and Checks write permissions and Actions read access.
+Publication pushes the exact validated commit without force and creates or
+reuses its pull request into `develop` with `Closes #N`.
+
+Submit the independent PR review with the published PR number and approved
+head, then run `factory merge SPEC-NNN`. Merge verifies the ledger's validation,
+full gate and independent approval at that head, plus GitHub Actions' successful
+`gate` and `commits` checks from the repository's CI workflow. It posts
+`factory/merge-gate` at that SHA, requests a protected squash merge conditioned
+on the SHA, and records the verified merge in the ledger.
+
+If GitHub or the local ledger write is interrupted, retry the same command from
+the same validated checkout. The factory verifies the existing branch, PR,
+and merge state before making another write. A conflicting PR or changed head
+requires resolution before retrying. The commands return 0 on completion, 1 on
+refusal and 2 for invalid usage.
+
+## Synchronize Project #6
+
+Enable synchronization in the armed checkout and keep the GitHub App
+installation settings described above. The installation needs access to
+Project #6 and permission to write repository issues and pull request metadata.
+
+```yaml
+project:
+  enabled: true
+  status:
+    draft: Ready
+  sprint: Sprint 1
+  size: Small
+  related:
+    SPEC-014:
+      - kind: epic
+        title: M2 rollout
+        milestone: M2
+      - kind: task
+        title: Coordinate rollout
+        milestone: M2
+        issue: 43
+```
+
+Run `factory sync SPEC-NNN` to reconcile verified local ledger state with the
+configured repository. The spec's front-matter issue number must resolve to an
+existing issue. Each related task, decision or epic uses its explicit issue
+number or its exact title and GitHub milestone. For a milestone code such as
+`M2`, the factory also accepts a GitHub title prefixed by that code. An ambiguous
+match refuses synchronization. A declared title and milestone with no match
+creates one issue and places it on Project #6.
+
+The workspace is `software-factory`. The default Status maps draft to Ready,
+approved and implementing to In progress, validating, reviewing and
+awaiting_merge to In review, blocked to Blocked, and merged to Done. Override
+individual states with `project.status`. When configured, Sprint and Size must
+match the project's fields and options. Pull requests inherit their issue's
+labels and milestone and include the owner as an assignee. An implementation
+PR needs `Closes #N`. A spec-text PR uses the issue's linked development branch
+and leaves the issue open.
+
+The CLI synchronizes after local transitions, including blocked outcomes, and
+after publication and merge. If synchronization fails after the local action,
+the ledger keeps the recorded outcome and the command exits 1. Resolve the
+reported prerequisite and run `factory sync SPEC-NNN` to reread the ledger and
+remote state and continue reconciliation. The explicit command exits 0 on
+completion, 1 on refusal or failure and 2 for invalid usage.
