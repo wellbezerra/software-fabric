@@ -85,6 +85,54 @@ tag (breaking change: major, `feat`: minor, else patch; the first release is `v0
 the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
 that already has a release tag creates nothing.
 
+### Owner-reviewed releases
+
+`factory release prepare vX.Y.Z` and `factory release finalize vX.Y.Z` (exit 0 on completion, 1 on
+refusal, 2 on usage error; diagnostics on stderr, a JSON result on stdout). The factory must be armed
+(`armed: true`) and `GITHUB_APP_TOKEN` must be provided by the launcher; it is never printed. The
+factory never approves and never merges into `main`: the owner approves the exact head and merges.
+
+Configuration in `factory.yaml`, besides `github.owner`, `github.repo` and `github.appId`:
+
+```yaml
+release:
+  owner: <login> # assignee, approver and merger of the release PR
+  priority: <label> # priority label next to `release`
+  milestone: M2 # milestone title, or an `M<n>` prefix of one
+  status: In review # Project #6 Status (default "In review")
+  sprint: Sprint 1 # Project #6 Sprint (defaults to project.sprint)
+  issues: [20, 21] # extra batch issues (rules, decisions) to link
+```
+
+`prepare` (idempotent): reads the develop head, takes the commits since the previous `vX.Y.Z` tag
+reachable from it, requires every `SPEC-NNN` in them to be merged in its verified ledger, and writes
+the batch manifest `.factory/releases/vX.Y.Z.json` (commits, specs with issues, sorted batch issues,
+sha256 digest; it is outside the PR body and byte-stable for the same develop head). It then creates or
+reuses the single open develop to main PR titled `Release vX.Y.Z` (body: the changelog) and reconciles
+the owner assignee, the `release` and priority labels, the milestone and the Project #6 Workspace,
+Kind (`infra`), Status and Sprint. Last, every batch issue must be in the PR Development field
+(`closingIssuesReferences`); body references do not count. Each missing link is reported on its own
+line and prepare exits 1 so the orchestrator can link it in the UI.
+
+`finalize` refuses (exit 1, no tag, no label) while the PR is open, its base is not `main`, the manifest
+is stale (head moved or the recomputed batch differs), the owner has no approving review on the exact
+head, the PR was not merged by the owner, or Development links are missing. Otherwise it tags the
+merge commit `vX.Y.Z` and adds the label `vX.Y.Z` to exactly the manifest spec issues.
+
+Retry: finalize rereads the remote first. A tag already at the merge commit and labels already present
+are reused and not repeated; a tag at another commit refuses and is never moved; an issue outside the
+manifest already carrying the version label refuses. Re-running prepare reuses the open PR and the
+manifest, and only writes what differs.
+
+Evidence: the verified ledgers of the batch specs, the owner review on the exact head, the merge
+performed by the owner into `main`, and the Development field of the PR. Programmatic use:
+`prepareRelease`, `finalizeRelease` and `releaseCommand` in `src/release/command.ts`, with an injected
+`ReleaseAdapter` (`src/release/types.ts`) for offline tests.
+
+Both commands print a JSON result: `prepare` gives `{version, pull, created, manifest, digest}` and
+`finalize` gives `{version, pull, tag, tagCreated, labeled}`, where `tag` is the commit SHA the tag points
+to (the tag name is `version`) and `labeled` lists only the issues labeled by that run.
+
 ## Contracts
 
 Everything an agent hands to the factory, and everything the factory hands to an agent or writes as
