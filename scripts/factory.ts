@@ -11,6 +11,7 @@
 // node scripts/factory.ts check [<file>...]
 // node scripts/factory.ts models check [--file <path>]
 // node scripts/factory.ts models get <role> [--rail <rail>]
+// node scripts/factory.ts skills check [--dir <path>]
 // node scripts/factory.ts independence <implementer-result> <other-result>...
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -26,6 +27,7 @@ import {
 } from '../src/models/index.ts';
 import { releaseCommand } from '../src/release/command.ts';
 import { runCommand } from '../src/run/index.ts';
+import { checkSkills, formatProblem } from '../src/skills/index.ts';
 import { checkSpec } from '../src/specs/index.ts';
 import { deliveryCommand } from '../src/workflow/delivery.ts';
 import { workflow } from '../src/workflow/index.ts';
@@ -86,6 +88,23 @@ function modelsCommand(args: string[]): void {
   }
   console.log(model);
   process.exit(0);
+}
+
+function skillsCommand(args: string[]): never {
+  const usage = 'usage: factory.ts skills check [--dir <path>]';
+  const [sub, ...rest] = args;
+  const dirFlag = rest[0] === '--dir';
+  if (sub !== 'check' || rest.length > 2 || (rest.length > 0 && !dirFlag)) {
+    console.error(usage);
+    process.exit(2);
+  }
+  if (dirFlag && (rest.length !== 2 || (rest[1] ?? '').startsWith('--'))) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const problems = checkSkills(dirFlag ? (rest[1] as string) : 'skills');
+  for (const problem of problems) console.error(formatProblem(problem));
+  process.exit(problems.length > 0 ? 1 : 0);
 }
 
 function independenceCommand(args: string[]): void {
@@ -226,13 +245,14 @@ if (command === 'sync') {
   }
 } else if (command === 'ledger') ledgerCommand(args);
 else if (command === 'models') modelsCommand(args);
+else if (command === 'skills') skillsCommand(args);
 else if (command === 'independence') independenceCommand(args);
 else runContractCommand(command, args);
 
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | release prepare|finalize vX.Y.Z',
+      'usage: factory.ts validate <file>... | check [<file>...] | skills check [--dir <path>] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | release prepare|finalize vX.Y.Z',
     );
     process.exit(2);
   }
