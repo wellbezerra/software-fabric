@@ -302,3 +302,14 @@ test('discovers the implementation PR on any spec branch and refuses ambiguity',
     'requires Closes #9',
   );
 });
+
+test('related issues inherit the spec Status from the ledger state', async () => {
+  const { root, adapter, remote } = fixture();
+  await syncProject(root, schemas, 'SPEC-123', adapter);
+  const status = (id: string) => remote.items.find(({ contentId }) => contentId === id)?.values;
+  expect(status('epic')).toMatchObject({
+    Kind: { singleSelectOptionId: 'epic' },
+    Status: { singleSelectOptionId: 'Ready' },
+  });
+  expect(status('epic')?.Status).toEqual(status('spec')?.Status);
+});

@@ -82,12 +82,15 @@ describe('pushCommit', () => {
   });
 
   it('never exposes the token in the failure message', () => {
+    let failure: unknown;
     try {
       pushCommit(local, join(remote, 'missing'), 'spec/001-fixture', sha, token);
-      expect.unreachable();
     } catch (error) {
-      expect((error as Error).message).not.toContain(token);
+      failure = error;
     }
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toMatch(/push failed/);
+    expect((failure as Error).message).not.toContain(token);
     for (const call of spawned) expect(call.stdout + call.stderr).not.toContain(token);
   });
 
