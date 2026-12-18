@@ -1,0 +1,110 @@
+# AGENTS.md
+
+The rulebook of the software factory. It is the only file that holds rules; tool adapters such as
+`CLAUDE.md` only import it. Codex reads this file directly.
+
+## Project
+
+The factory takes a spec from draft to a merged change. A deterministic `factory` CLI owns the spec
+state machine; agents do the work and hand in results, and never write state. The owner gates only
+spec approval and production releases.
+
+Branches: `spec/NNN-slug` into `develop` by pull request, then a release pull request from
+`develop` into `main`. Rules are checked by code wherever possible; each rule below says how it is
+enforced. Decisions are recorded in `docs/adr/`.
+
+## Rules
+
+Enforcement is `check: <path>` (a file that exists), `planned: SPEC-NNN` (a spec that will make it
+a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` verifies this table.
+
+| ID   | Rule                                                                                                                | Enforcement                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| R-01 | Lint and format errors fail the gate                                                                                | check: `biome.json`                  |
+| R-02 | No focused or skipped tests and no ts-ignore                                                                        | check: `biome.json`                  |
+| R-03 | Test time limits: 1 s per unit case, 10 s per integration or acceptance case                                        | check: `vitest.config.ts`            |
+| R-04 | Rules live only in AGENTS.md; tool adapters hold none                                                               | check: `scripts/check-docs.ts`       |
+| R-05 | No commits on main or develop; files up to 20 KB; no secret files or secret text; no lint suppressions              | check: `scripts/hooks/pre-commit.ts` |
+| R-06 | Commit messages follow Conventional Commits and carry no AI attribution                                             | check: `scripts/hooks/commit-msg.ts` |
+| R-07 | Changes reach develop only by pull request with green CI; main only by a release pull request reviewed by the owner | check: `scripts/protection.ts`       |
+| R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | planned: SPEC-006                    |
+| R-09 | Validator and PR reviewer use a model different from the implementer                                                | planned: SPEC-007                    |
+| R-10 | Subagents use the simplest model that solves the task                                                               | planned: SPEC-007                    |
+| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | planned: SPEC-008                    |
+| R-12 | The owner approves a spec's scope before implementation                                                             | planned: SPEC-010                    |
+| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                    |
+| R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                    |
+| R-15 | Coverage never drops                                                                                                | planned: SPEC-022                    |
+| R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                |
+| R-17 | When a check refuses an action, stop and report it; never work around it                                            | judgment: reviewer                   |
+| R-18 | Never read .env files; never put secrets in code, logs or messages                                                  | judgment: reviewer                   |
+| R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                  |
+| R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                      |
+| R-21 | Commits and pull requests are in English and in the owner's name                                                    | judgment: pr-reviewer                |
+| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                    |
+
+## Definition of Done
+
+A spec is done only when all of these hold:
+
+1. `factory check` is green.
+2. `gate:full` is green on the final SHA, run by the orchestrator.
+3. A model different from the implementer validated the spec.
+4. The PR reviewer returned APPROVED.
+5. A new flag starts off, and both of its states are tested.
+6. Coverage did not drop (from M5).
+7. Cost stayed within the spec's ceiling, measured in LangWatch.
+8. The ledger is complete in the PR, and the orchestrator merged it into `develop`.
+
+## Roles
+
+- **Owner**: approves a spec's scope and release pull requests to `main`. Writes plans and
+  decisions in the vault. Never needs to review ordinary spec pull requests.
+- **Orchestrator** (code, not an agent): runs the state machine, gates, merges and ledger. The only
+  writer of ledger, checkpoints and tokens.
+- **Planner**: writes specs and their Expected files. Never writes product code.
+- **Implementer**: writes code, unit and integration tests, and docs inside the spec's Expected
+  files. Never writes acceptance tests, never merges, never edits the ledger.
+- **Validator**: runs in a blind phase, with a model different from the implementer. Writes
+  acceptance tests under `tests/acceptance/SPEC-NNN/` from the spec alone. Never reads the
+  implementation and never edits code.
+- **Reviewer**: reviews a change against the rules and reports findings. Never edits the change.
+- **PR reviewer**: a model different from the implementer. Reviews the final pull request and returns
+  APPROVED or findings. Never edits files and never merges.
+
+## Delegation and subagents
+
+- Delegate search, inventory, impact analysis, tests and review to subagents.
+- Give a subagent the minimum context it needs, and ask for a structured result, not a transcript.
+- Pick the simplest model that solves the task: search and inventory use the smallest model;
+  implementation, tests and review use the mid model; architecture, synthesis and decisions use the
+  largest. This holds until `models.yaml` (SPEC-007) defines it.
+- A subagent follows every rule here, including Safety. A subagent never decides scope.
+
+## Safety
+
+- Never read `.env*` files. Never put secrets in code, logs, commits or messages.
+- Never force push. Never rewrite published history.
+- Write only inside the repository and the temp directory.
+- When a check or permission refuses an action, stop and report; do not work around it.
+
+## Memory and resume
+
+- Plans, audits and decisions go to the owner's vault (`1-Projects/<project>/`), never to Claude
+  artifacts or Claude Docs.
+- To resume work, read the spec, its issue and its pull request. Checkpoints (SPEC-019) will
+  replace this.
+
+## Tracking
+
+- Every spec, task, epic and decision is an issue in Project #6 (Workspace `software-factory`).
+- Its Status follows every state change.
+- Every pull request is linked to the issue it resolves and is an item of Project #6 with the issue's fields. An implementation PR uses a closing keyword (`Closes #N`); a spec-text PR comes from a branch linked to the issue (`gh issue develop N`), so the issue stays open until the implementation merges.
+
+## Commits and pull requests
+
+- Commits follow Conventional Commits, in English, in the owner's name, with no AI attribution.
+- Work happens on `spec/NNN-slug` and goes into `develop` by pull request once CI, the validator
+  and the PR reviewer approve.
+- Releases go from `develop` to `main` by a release pull request reviewed by the owner. Urgent
+  fixes use `hotfix/*`.

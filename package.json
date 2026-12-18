@@ -1,0 +1,30 @@
+{
+  "name": "software-fabric",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "node scripts/install-hooks.ts",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome format --write .",
+    "check:docs": "node scripts/check-docs.ts",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:acceptance": "vitest run --project acceptance",
+    "release:plan": "node scripts/release-plan.ts",
+    "protection:check": "node scripts/protection.ts check",
+    "protection:apply": "node scripts/protection.ts apply",
+    "gate:fast": "npm run lint && npm run check:docs && npm run typecheck && npm run test:unit",
+    "gate:full": "npm run gate:fast && npm run test:integration && npm run test:acceptance"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
