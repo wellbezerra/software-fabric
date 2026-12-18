@@ -80,7 +80,11 @@ test('GitHubDelivery.push publishes the commit without force and without leaking
   expect(push?.args).toContain(`${sha}:refs/heads/spec/001-fixture`);
   for (const call of spawned) {
     const text = call.args.join(' ');
-    expect(text).not.toMatch(/--force|-f\b|--force-with-lease|\+refs|\+[0-9a-f]{40}/);
+    for (const arg of call.args) {
+      expect(['--force', '-f', '--force-with-lease']).not.toContain(arg);
+      expect(arg.startsWith('+')).toBe(false);
+      expect(arg).not.toMatch(/^--force-with-lease=/);
+    }
     expect(text).not.toContain(token);
     expect(call.stdout + call.stderr).not.toContain(token);
   }
