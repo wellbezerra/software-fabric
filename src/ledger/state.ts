@@ -28,6 +28,7 @@ export interface LedgerEvent {
   notes: string | null;
   prev: string | null;
   sha?: string;
+  scope_sha256?: string;
   gate?: 'gate:fast' | 'gate:full';
   exit_code?: number;
   deviations?: { path: string; reason: string }[];

@@ -90,6 +90,10 @@
         }
       ]
     },
+    "scope_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "sha": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
@@ -154,6 +158,10 @@
     "gate": ["exit_code", "sha"]
   },
   "allOf": [
+    {
+      "if": { "required": ["scope_sha256"] },
+      "then": { "properties": { "to": { "const": "approved" } } }
+    },
     {
       "if": {
         "required": ["from"],

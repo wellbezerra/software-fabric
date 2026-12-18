@@ -30,8 +30,8 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | check: `schemas/spec.v1.json`           |
 | R-09 | Validator and PR reviewer use a model different from the implementer                                                | check: `schemas/models.v1.json`         |
 | R-10 | Subagents use the simplest model that solves the task                                                               | check: `models.yaml`                    |
-| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | check: `src/ledger/index.ts`            |
-| R-12 | The owner approves a spec's scope before implementation                                                             | planned: SPEC-010                       |
+| R-11 | Only the factory writes the ledger and checkpoints and consumes owner approval tokens                               | check: `src/ledger/index.ts`            |
+| R-12 | The owner approves a spec's scope before implementation                                                             | check: `src/approval/index.ts`          |
 | R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                       |
 | R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                       |
 | R-15 | Coverage never drops                                                                                                | planned: SPEC-022                       |
@@ -46,7 +46,8 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-24 | The planner and the orchestrator never write final code                                                             | judgment: pr-reviewer                   |
 | R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | check: `src/ledger/state.ts`            |
 
-Checkpoint and token enforcement remains pending in SPEC-019 and SPEC-010 respectively.
+Checkpoint enforcement remains pending in SPEC-019. The factory verifies approval tokens through
+its local approval command and consumes them through the ledger transition.
 
 ## Definition of Done
 
@@ -68,7 +69,7 @@ The model of every role comes from `models.yaml`, per rail.
 - **Owner**: approves a spec's scope and release pull requests to `main`. Writes plans and
   decisions in the vault. Never needs to review ordinary spec pull requests.
 - **Orchestrator** (code, not an agent): runs the state machine, gates, merges and ledger. The only
-  writer of ledger, checkpoints and tokens.
+  writer of the ledger and checkpoints. It consumes tokens signed by the owner.
 - **Planner**: writes specs and their Expected files. Never writes product code.
 - **Implementer**: writes code, unit and integration tests, and docs inside the spec's Expected
   files. Never writes acceptance tests, never merges, never edits the ledger.

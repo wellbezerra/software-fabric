@@ -1,3 +1,5 @@
+// node scripts/factory.ts challenge SPEC-NNN
+// node scripts/factory.ts approve SPEC-NNN
 // node scripts/factory.ts ledger verify SPEC-NNN
 // node scripts/factory.ts validate <file>...
 // node scripts/factory.ts check [<file>...]
@@ -118,7 +120,14 @@ function ledgerCommand(args: string[]): never {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'new' || command === 'status' || command === 'next' || command === 'submit') {
+if (
+  command === 'new' ||
+  command === 'status' ||
+  command === 'challenge' ||
+  command === 'approve' ||
+  command === 'next' ||
+  command === 'submit'
+) {
   try {
     const { data, exitCode } = workflow(process.cwd(), loadSchemas(schemaDir), command, args);
     process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode));
@@ -134,7 +143,7 @@ else runContractCommand(command, args);
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | next ... | submit ...',
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ...',
     );
     process.exit(2);
   }

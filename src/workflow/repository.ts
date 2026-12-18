@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
@@ -15,16 +16,20 @@ export function rejectSymlinks(path: string): void {
     throw new LedgerError(`${path}: symbolic links are refused`);
 }
 
-export function read(file: string): string {
+function readBytes(file: string): Buffer {
   rejectSymlinks(file);
   try {
-    return readFileSync(file, 'utf8');
+    return readFileSync(file);
   } catch (error) {
     throw new LedgerError(
       `${file}: cannot read file (${(error as NodeJS.ErrnoException).code})`,
       2,
     );
   }
+}
+
+export function read(file: string): string {
+  return readBytes(file).toString('utf8');
 }
 
 export function exists(file: string): boolean {
@@ -56,11 +61,18 @@ export function readSpec(root: string, schemas: SchemaSet, id: string) {
   const files = specFiles(root, id);
   const path = files[0];
   if (files.length !== 1 || !path) throw new LedgerError(`${id}: expected one spec file`, 2);
-  const text = read(join(root, path));
+  const bytes = readBytes(join(root, path));
+  const text = bytes.toString('utf8');
   checkSpecText(schemas, path, text);
   const fm = parseFrontMatter(text.split(/\r?\n/));
   if (!fm.ok) throw new LedgerError(`${path}: invalid front matter`);
-  return { path, text, issue: Number(fm.value.data.issue) };
+  return {
+    path,
+    text,
+    issue: Number(fm.value.data.issue),
+    digest: createHash('sha256').update(bytes).digest('hex'),
+    protectedPaths: fm.value.data.protected_paths as string[],
+  };
 }
 
 export function armed(root: string): boolean {
