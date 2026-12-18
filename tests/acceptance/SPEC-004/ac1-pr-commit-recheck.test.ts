@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AI_TRAILER,
   BIG_FILE,
-  type RunResult,
   commitWith,
   createRepo,
   problemGroups,
+  type RunResult,
   removeRepo,
   runScript,
   shortSha,
@@ -40,8 +40,9 @@ describe('AC1: every commit of a pull request is re-checked', () => {
     }
   });
 
-  it('exits 1', () => {
+  it('exits 1 with problem lines', () => {
     expect(result.status).toBe(1);
+    expect(problemGroups(result.output).size).toBeGreaterThan(0);
   });
 
   it('has exactly two problem groups, keyed by the short SHAs of the two bad commits', () => {
@@ -60,6 +61,7 @@ describe('AC1: every commit of a pull request is re-checked', () => {
   });
 
   it('says nothing about the valid commit', () => {
+    expect(problemGroups(result.output).size).toBeGreaterThan(0);
     expect(result.output).not.toContain(validShort);
   });
 });
