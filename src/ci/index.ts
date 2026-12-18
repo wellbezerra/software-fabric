@@ -25,6 +25,11 @@ export function formatBadCommit(
 const ACCEPTANCE = 'tests/acceptance/';
 
 /** The protected-suite rule: a commit touching tests/acceptance/ touches only its own SPEC-NNN folder. */
+/** A release pull request (target main) re-checks old batches, so the protected-suite rule is skipped. */
+export function protectedSuiteApplies(target: string | undefined): boolean {
+  return target !== 'main';
+}
+
 export function checkProtectedSuite(subject: string, paths: readonly string[]): string[] {
   if (!paths.some((p) => p.startsWith(ACCEPTANCE))) return [];
   const scope = /^[a-z]+\((SPEC-\d{3})\)!?:/.exec(subject)?.[1];

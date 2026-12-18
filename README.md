@@ -70,7 +70,8 @@ Every pull request into `develop` or `main`, and every push to them, runs `.gith
 
 - `gate`: `npm ci` and `npm run gate:full`.
 - `commits` (pull requests only): `scripts/ci/check-pr-commits.ts` re-checks every commit of the pull
-  request with the commit hook rules, so `--no-verify` is not a way around them.
+  request with the commit hook rules, so `--no-verify` is not a way around them. It takes `--target <branch>` (the base branch of the pull
+  request); with `main`, a release pull request, only the protected-suite rule is skipped.
 - `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
 
 The protection of both branches lives in `.github/rulesets/develop.json` and `main.json`: no
