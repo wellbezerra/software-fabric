@@ -20,6 +20,8 @@ function ceilingYaml(ceiling: number): string {
     'armed: true',
     'budgets:',
     '  factory:',
+    `    low: ${ceiling}`,
+    `    medium: ${ceiling}`,
     `    high: ${ceiling}`,
     'prices:',
     `  ${MODEL}:`,
