@@ -1,0 +1,15 @@
+{
+  "schema": "result.v1",
+  "spec": "SPEC-005",
+  "role": "pr-reviewer",
+  "model": "haiku",
+  "tool": "claude-code",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "started_at": "2026-12-18T10:00:00Z",
+  "duration_ms": 120000,
+  "verdict": "CHANGES_REQUESTED",
+  "pr": 47,
+  "findings": [
+    { "file": "README.md", "line": 1, "severity": "blocker", "problem": "Missing section." }
+  ]
+}

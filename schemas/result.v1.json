@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/result.v1.json",
+  "title": "Result v1 (agent to factory)",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "required": ["schema", "spec", "role", "model", "tool", "head_sha", "started_at", "duration_ms"],
+  "properties": {
+    "schema": { "const": "result.v1" },
+    "spec": { "type": "string", "pattern": "^SPEC-\\d{3}$" },
+    "role": {
+      "enum": ["planner", "implementer", "validator", "reviewer", "pr-reviewer"]
+    },
+    "model": { "type": "string", "minLength": 1 },
+    "tool": { "type": "string", "minLength": 1 },
+    "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "duration_ms": { "type": "integer", "minimum": 0 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "role": { "const": "implementer" } }, "required": ["role"] },
+      "then": {
+        "required": ["status", "files", "gates", "deviations"],
+        "properties": {
+          "status": { "enum": ["READY", "BLOCKED"] },
+          "files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "gates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "status"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "status": { "enum": ["pass", "fail"] }
+              }
+            }
+          },
+          "deviations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "reason"],
+              "properties": {
+                "path": { "type": "string", "minLength": 1 },
+                "reason": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          "notes": { "type": "string", "minLength": 1 }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "status": { "const": "READY" } }, "required": ["status"] },
+            "then": {
+              "properties": {
+                "gates": {
+                  "type": "array",
+                  "items": { "properties": { "status": { "const": "pass" } } }
+                }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "status": { "const": "BLOCKED" } }, "required": ["status"] },
+            "then": { "required": ["notes"] }
+          }
+        ]
+      }
+    },
+    {
+      "if": { "properties": { "role": { "const": "validator" } }, "required": ["role"] },
+      "then": {
+        "required": ["verdict", "criteria"],
+        "properties": {
+          "verdict": { "enum": ["VALIDATED", "REJECTED"] },
+          "criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "status", "duration_ms"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^AC\\d+$" },
+                "status": { "enum": ["pass", "fail", "deferred"] },
+                "duration_ms": { "type": "integer", "minimum": 0 },
+                "reason": { "type": "string", "minLength": 1 },
+                "evidence": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command", "exit_code", "output"],
+                  "properties": {
+                    "command": { "type": "string", "minLength": 1 },
+                    "exit_code": { "type": "integer" },
+                    "output": { "type": "string" }
+                  }
+                }
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "status": { "const": "fail" } }, "required": ["status"] },
+                  "then": { "required": ["evidence"] }
+                },
+                {
+                  "if": {
+                    "properties": { "status": { "const": "deferred" } },
+                    "required": ["status"]
+                  },
+                  "then": { "required": ["reason"] }
+                }
+              ]
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "verdict": { "const": "VALIDATED" } },
+              "required": ["verdict"]
+            },
+            "then": {
+              "properties": {
+                "criteria": {
+                  "type": "array",
+                  "not": {
+                    "contains": {
+                      "properties": { "status": { "const": "fail" } },
+                      "required": ["status"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "verdict": { "const": "REJECTED" } }, "required": ["verdict"] },
+            "then": {
+              "properties": {
+                "criteria": {
+                  "type": "array",
+                  "contains": {
+                    "properties": { "status": { "const": "fail" } },
+                    "required": ["status"]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": { "role": { "enum": ["reviewer", "pr-reviewer"] } },
+        "required": ["role"]
+      },
+      "then": {
+        "required": ["verdict", "findings"],
+        "properties": {
+          "verdict": { "enum": ["APPROVED", "CHANGES_REQUESTED"] },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file", "line", "severity", "problem"],
+              "properties": {
+                "file": { "type": "string", "minLength": 1 },
+                "line": { "type": "integer", "minimum": 1 },
+                "severity": { "enum": ["blocker", "minor"] },
+                "problem": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          "pr": { "type": "integer", "minimum": 1 }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "verdict": { "const": "APPROVED" } }, "required": ["verdict"] },
+            "then": {
+              "properties": {
+                "findings": {
+                  "type": "array",
+                  "not": {
+                    "contains": {
+                      "properties": { "severity": { "const": "blocker" } },
+                      "required": ["severity"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "verdict": { "const": "CHANGES_REQUESTED" } },
+              "required": ["verdict"]
+            },
+            "then": { "properties": { "findings": { "type": "array", "minItems": 1 } } }
+          },
+          {
+            "if": { "properties": { "role": { "const": "pr-reviewer" } }, "required": ["role"] },
+            "then": { "required": ["pr"] },
+            "else": { "properties": { "pr": false } }
+          }
+        ]
+      }
+    }
+  ]
+}

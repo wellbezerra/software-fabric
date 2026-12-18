@@ -1,0 +1,12 @@
+{
+  "schema": "packet.v1",
+  "spec": "SPEC-005",
+  "issue": 7,
+  "role": "implementer",
+  "rail": "claude",
+  "model": "sonnet",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "reads": ["docs/specs/SPEC-005-*.md", "src/**"],
+  "writes": ["schemas/**", "src/contracts/**"],
+  "result_path": ".factory/results/SPEC-005-implementer.json"
+}

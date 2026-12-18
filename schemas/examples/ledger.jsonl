@@ -1,0 +1,3 @@
+{"schema":"ledger-event.v1","ts":"2026-12-18T09:00:00Z","spec":"SPEC-005","issue":7,"from":null,"to":"draft","role":"planner","model":"opus","tool":"factory","verdict":null,"notes":null,"prev":null}
+{"schema":"ledger-event.v1","ts":"2026-12-18T09:30:00Z","spec":"SPEC-005","issue":7,"from":"draft","to":"approved","role":"planner","model":"opus","tool":"factory","verdict":null,"notes":null,"prev":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"schema":"ledger-event.v1","ts":"2026-12-18T10:00:00Z","spec":"SPEC-005","issue":7,"from":"approved","to":"implementing","role":"implementer","model":"sonnet","tool":"factory","verdict":"READY","notes":null,"prev":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}

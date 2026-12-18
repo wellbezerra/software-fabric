@@ -1,0 +1,19 @@
+{
+  "schema": "result.v1",
+  "spec": "SPEC-005",
+  "role": "reviewer",
+  "model": "sonnet",
+  "tool": "claude-code",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "started_at": "2026-12-18T10:00:00Z",
+  "duration_ms": 120000,
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "file": "src/contracts/index.ts",
+      "line": 10,
+      "severity": "minor",
+      "problem": "Rename for clarity."
+    }
+  ]
+}

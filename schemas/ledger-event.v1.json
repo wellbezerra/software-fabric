@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/ledger-event.v1.json",
+  "title": "Ledger event v1 (one line of docs/ledger/SPEC-NNN.jsonl)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "ts",
+    "spec",
+    "issue",
+    "from",
+    "to",
+    "role",
+    "model",
+    "tool",
+    "verdict",
+    "notes",
+    "prev"
+  ],
+  "$defs": {
+    "state": {
+      "enum": [
+        "draft",
+        "approved",
+        "implementing",
+        "validating",
+        "reviewing",
+        "awaiting_merge",
+        "merged",
+        "blocked"
+      ]
+    }
+  },
+  "properties": {
+    "schema": { "const": "ledger-event.v1" },
+    "ts": { "type": "string", "format": "date-time" },
+    "spec": { "type": "string", "pattern": "^SPEC-\\d{3}$" },
+    "issue": { "type": "integer", "minimum": 1 },
+    "from": { "oneOf": [{ "$ref": "#/$defs/state" }, { "type": "null" }] },
+    "to": { "$ref": "#/$defs/state" },
+    "role": {
+      "enum": ["planner", "implementer", "validator", "reviewer", "pr-reviewer"]
+    },
+    "model": { "type": "string", "minLength": 1 },
+    "tool": { "type": "string", "minLength": 1 },
+    "verdict": { "type": ["string", "null"], "minLength": 1 },
+    "notes": { "type": ["string", "null"] },
+    "prev": { "oneOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] }
+  }
+}

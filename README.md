@@ -83,3 +83,24 @@ workflow then runs `npm run release:plan`: the version comes from all commits si
 tag (breaking change: major, `feat`: minor, else patch; the first release is `v0.1.0`). It creates
 the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
 that already has a release tag creates nothing.
+
+## Contracts
+
+Everything an agent hands to the factory, and everything the factory hands to an agent or writes as
+state, has a versioned JSON Schema (2020-12) in `schemas/`:
+
+- `packet.v1.json`: the packet the factory hands to an agent.
+- `result.v1.json`: the result an agent hands back, with rules per role (implementer, validator,
+  reviewer, pr-reviewer).
+- `ledger-event.v1.json`: one event, one line of `docs/ledger/SPEC-NNN.jsonl`.
+
+Every document carries `"schema": "<name>.v1"`. Valid examples, one per schema and per result role,
+are in `schemas/examples/`. All rules live in the schemas, so any JSON Schema validator agrees.
+
+```
+npm run factory -- validate <file>...
+```
+
+`.json` files are one document, `.jsonl` files are checked line by line. Each problem is one line,
+`<file>[:<line>] <JSON pointer> <message>`. Exit 0 means all valid, 1 means problems (including
+malformed JSON or an unknown schema), 2 means a usage error or an unreadable file.
