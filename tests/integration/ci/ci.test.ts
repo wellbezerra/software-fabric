@@ -87,4 +87,28 @@ describe('check-pr-commits protected suite', () => {
     const r = run(m, 'scripts/ci/check-pr-commits.ts', '--base', base, '--head', 'HEAD');
     expect([r.code, r.err]).toEqual([0, '']);
   });
+
+  it('skips only the protected-suite rule for target main', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    const mixed = commit(dir, 'feat(SPEC-007): x', {
+      'src/a.ts': 'a',
+      'tests/acceptance/SPEC-007/a.test.ts': 'a',
+    });
+    const wip = commit(dir, 'wip', { 'w.txt': 'w' });
+    const script = 'scripts/ci/check-pr-commits.ts';
+    const range = ['--base', base, '--head', mixed];
+    expect(run(dir, script, ...range).code).toBe(1);
+    expect(run(dir, script, ...range, '--target', 'develop').code).toBe(1);
+    expect(run(dir, script, ...range, '--target', 'main').code).toBe(0);
+    expect(run(dir, script, '--base', mixed, '--head', wip, '--target', 'main').code).toBe(1);
+  });
+
+  it('exits 2 for --target without a value', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    expect(
+      run(dir, 'scripts/ci/check-pr-commits.ts', '--base', base, '--head', base, '--target').code,
+    ).toBe(2);
+  });
 });

@@ -4,6 +4,7 @@ import {
   checkCommit,
   checkProtectedSuite,
   formatBadCommit,
+  protectedSuiteApplies,
 } from '../../../src/ci/index.ts';
 
 describe('checkBranchPolicy', () => {
@@ -56,5 +57,15 @@ describe('checkProtectedSuite', () => {
       checkProtectedSuite('test(SPEC-007): z', ['tests/acceptance/SPEC-003/c.ts']),
     ).toHaveLength(1);
     expect(checkProtectedSuite('test: z', ['tests/acceptance/SPEC-003/c.ts'])).toHaveLength(1);
+  });
+});
+
+describe('protectedSuiteApplies', () => {
+  it.each([
+    ['main', false],
+    ['develop', true],
+    [undefined, true],
+  ])('target %s -> %s', (target, expected) => {
+    expect(protectedSuiteApplies(target)).toBe(expected);
   });
 });
