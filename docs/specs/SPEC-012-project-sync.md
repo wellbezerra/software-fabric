@@ -24,6 +24,8 @@ M2, issue #15. ADR-0002 reserves production review for the owner.
 
 ## Domain rules
 
+- Declare related work in factory.yaml under project.related.<SPEC-NNN> as a list of {kind, title, milestone, issue?}. Kind is task, decision or epic. Use the spec front matter for its own identity. Resolve by explicit issue number or exact title and milestone, creating only absent entries and rejecting ambiguity.
+
 - Authenticate remote operations as the configured GitHub App installation. Keep credentials out of arguments, diagnostics and persisted output.
 - Require an armed factory for writes. Use current remote identities and verified ledger evidence. Refuse ambiguous matches and never bypass branch protection.
 - Reconcile partial writes by reading their authoritative state before retrying.
