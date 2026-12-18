@@ -36,7 +36,7 @@ import type {
   TraceExporter,
   WorkRole,
 } from './types.ts';
-import { changedSince, headOf, prepareWorktree } from './worktree.ts';
+import { changedSince, headOf, prepareWorktree, snapshotIgnored } from './worktree.ts';
 
 export { buildCodexArgs, parseCodexStream } from './codex.ts';
 export { buildTraceRequest, defaultExporter } from './export.ts';
@@ -214,6 +214,7 @@ export async function runCommand(
   const base = `${tip}-${stamp}-${randomBytes(2).toString('hex')}-${role}`;
   const prompt = buildPrompt(packet, resultFile);
   const headBefore = headOf(worktree);
+  const ignoredBefore = snapshotIgnored(worktree);
   let spec: LaunchSpec;
   if (codex) {
     // Codex has no settings file or headers helper: it gets no telemetry and no key file.
@@ -251,7 +252,10 @@ export async function runCommand(
   let violations: string[] = [];
   let listingFailed = false;
   if (!outcome.spawnError) {
-    const changed = headBefore === null ? null : changedSince(worktree, headBefore);
+    const changed =
+      headBefore === null || ignoredBefore === null
+        ? null
+        : changedSince(worktree, headBefore, ignoredBefore);
     if (changed === null) listingFailed = true;
     else
       violations = changed.filter((path) => !packet.writes.some((glob) => matchesGlob(path, glob)));

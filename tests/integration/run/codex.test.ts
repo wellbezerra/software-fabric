@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -90,7 +90,9 @@ for (const tool of ['codex', 'claude'] as const) {
     expect(committedInside.exitCode).toBe(0);
 
     const ignored = await run((t) => writeIn(t, 'ignored.out'));
-    expect(ignored.exitCode).toBe(0);
+    expect(ignored.exitCode).toBe(1);
+    expect(ignored.data.write_violations).toEqual(['ignored.out']);
+    rmSync(join(fx.tree, 'ignored.out'));
 
     const uncommitted = await run((t) => {
       writeIn(t, 'docs/x.md');
@@ -123,7 +125,61 @@ for (const tool of ['codex', 'claude'] as const) {
       ]),
     );
     const onDisk = records().filter((r) => (r.write_violations as string[]).length > 0);
-    expect(onDisk).toHaveLength(2);
+    expect(onDisk).toHaveLength(3);
+  });
+}
+
+for (const tool of ['codex', 'claude'] as const) {
+  const outside = async (act: (t: string) => void, prepare?: (t: string) => void) => {
+    const packet = fx.assign(tool === 'codex' ? 'openai' : 'claude');
+    const go = (fn: (t: string) => void) =>
+      runCommand(fx.cwd, schemas, args(tool), {
+        ...fake(fx, packet, { tool, act: fn }),
+        env: env(),
+      });
+    if (prepare) await go(prepare);
+    return go(act);
+  };
+
+  it(`AC3 catches an out-of-scope file committed then deleted (${tool})`, async () => {
+    const out = await outside((t) => {
+      writeIn(t, 'gone.txt');
+      gitCommit(t);
+      rmSync(join(t, 'gone.txt'));
+      gitCommit(t, 'remove');
+    });
+    expect(out.exitCode).toBe(1);
+    expect(out.data.write_violations).toEqual(['gone.txt']);
+  });
+
+  it(`AC3 catches a rename out of scope (${tool})`, async () => {
+    const out = await outside((t) => {
+      mkdirSync(join(t, 'src/workflow'), { recursive: true });
+      git(t, 'mv', 'models.yaml', 'src/workflow/models.yaml');
+    });
+    expect(out.exitCode).toBe(1);
+    expect(out.data.write_violations).toEqual(['models.yaml']);
+  });
+
+  it(`AC3 catches deleting an out-of-scope tracked file (${tool})`, async () => {
+    const out = await outside((t) => rmSync(join(t, 'models.yaml')));
+    expect(out.exitCode).toBe(1);
+    expect(out.data.write_violations).toEqual(['models.yaml']);
+  });
+
+  it(`AC3 catches a new gitignored file out of scope (${tool})`, async () => {
+    const out = await outside((t) => writeIn(t, 'ignored.out'));
+    expect(out.exitCode).toBe(1);
+    expect(out.data.write_violations).toEqual(['ignored.out']);
+  });
+
+  it(`AC3 accepts a pre-existing ignored file left untouched (${tool})`, async () => {
+    const out = await outside(
+      () => undefined,
+      (t) => writeIn(t, 'ignored.out'),
+    );
+    expect(out.exitCode).toBe(0);
+    expect(out.data.write_violations).toEqual([]);
   });
 }
 

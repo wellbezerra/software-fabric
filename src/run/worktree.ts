@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LedgerError } from '../ledger/index.ts';
 import { exists } from '../workflow/repository.ts';
@@ -40,14 +40,53 @@ export function headOf(path: string): string | null {
   return head.status === 0 ? head.stdout.trim() : null;
 }
 
+/** Gitignored files of a worktree with a size and mtime fingerprint, keyed by path. */
+export type IgnoredSnapshot = ReadonlyMap<string, string>;
+
+const nulList = (out: string) => out.split('\0').filter((name) => name !== '');
+
+/** Snapshots the gitignored files of the worktree at `path`. Returns null when git fails. */
+export function snapshotIgnored(path: string): IgnoredSnapshot | null {
+  const listed = git(path, ['ls-files', '--others', '--ignored', '--exclude-standard', '-z']);
+  if (listed.status !== 0) return null;
+  const snapshot = new Map<string, string>();
+  for (const name of nulList(listed.stdout)) {
+    try {
+      const stat = lstatSync(join(path, name));
+      snapshot.set(name, `${stat.size}:${stat.mtimeMs}`);
+    } catch {
+      // Vanished while listing: it is absent now.
+    }
+  }
+  return snapshot;
+}
+
 /**
- * Lists every path that changed in the worktree since `before` (a commit): committed, staged,
- * unstaged and untracked, without gitignored files. Returns null when git fails.
+ * Lists every path that changed in the worktree since `before` (a commit): the net diff, every
+ * path touched by a commit made since (even if later deleted), staged, unstaged and untracked
+ * files, and every gitignored file that is new, changed or removed since `ignoredBefore`.
+ * Returns null when git fails or a snapshot cannot be taken.
  */
-export function changedSince(path: string, before: string): string[] | null {
+export function changedSince(
+  path: string,
+  before: string,
+  ignoredBefore: IgnoredSnapshot,
+): string[] | null {
   const tracked = git(path, ['diff', '--name-only', '--no-renames', '-z', before, '--']);
   const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '-z']);
-  if (tracked.status !== 0 || untracked.status !== 0) return null;
-  const names = `${tracked.stdout}${untracked.stdout}`.split('\0').filter((name) => name !== '');
+  const log = git(path, [
+    'log',
+    '--name-only',
+    '--no-renames',
+    '--format=',
+    '-z',
+    `${before}..HEAD`,
+  ]);
+  const ignoredNow = snapshotIgnored(path);
+  if (tracked.status !== 0 || untracked.status !== 0 || log.status !== 0 || ignoredNow === null)
+    return null;
+  const names = [...nulList(tracked.stdout), ...nulList(untracked.stdout), ...nulList(log.stdout)];
+  for (const [name, print] of ignoredNow) if (ignoredBefore.get(name) !== print) names.push(name);
+  for (const name of ignoredBefore.keys()) if (!ignoredNow.has(name)) names.push(name);
   return [...new Set(names)].sort();
 }
