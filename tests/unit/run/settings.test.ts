@@ -1,0 +1,73 @@
+import { expect, it } from 'vitest';
+import { buildArgs, buildPrompt, buildSettings } from '../../../src/run/settings.ts';
+import type { Packet } from '../../../src/run/types.ts';
+
+function packet(role: Packet['role'], writes: string[]): Packet {
+  return {
+    schema: 'packet.v1',
+    spec: 'SPEC-014',
+    issue: 18,
+    role,
+    rail: 'claude',
+    model: 'model-under-test',
+    base_sha: 'a'.repeat(40),
+    reads: ['docs/specs/SPEC-014-x.md', 'src/a.ts'],
+    writes,
+    result_path: '.factory/results/SPEC-014/tip.json',
+  };
+}
+const resultFile = '/repo/.factory/results/SPEC-014/tip.json';
+
+it.each([
+  ['implementer', ['src/run/**', 'README.md']],
+  ['validator', ['tests/acceptance/SPEC-014/**']],
+  ['pr-reviewer', []],
+] as const)('limits edits to the packet writes for %s', (role, writes) => {
+  const settings = buildSettings(packet(role, [...writes]), resultFile, null);
+  const edits = settings.permissions.allow.filter((rule) => /^(Edit|Write)\(/.test(rule));
+  expect(edits.sort()).toEqual(
+    [...writes.map((w) => `./${w}`), `//repo/.factory/results/SPEC-014/tip.json`]
+      .flatMap((g) => [`Edit(${g})`, `Write(${g})`])
+      .sort(),
+  );
+  expect(settings.permissions.allow).not.toContain('Edit');
+  expect(settings.permissions.deny).toEqual(
+    expect.arrayContaining([
+      'Read(./.env*)',
+      'Bash(git push:*)',
+      'Bash(gh:*)',
+      'WebFetch',
+      'WebSearch',
+    ]),
+  );
+  expect(settings.otelHeadersHelper).toBeUndefined();
+});
+
+it('names the headers helper only when given', () => {
+  expect(
+    buildSettings(packet('implementer', []), resultFile, 'node helper').otelHeadersHelper,
+  ).toBe('node helper');
+});
+
+it('builds the prompt from packet data and the arguments from the packet model', () => {
+  const p = packet('implementer', ['src/run/**']);
+  const prompt = buildPrompt(p, resultFile);
+  expect(prompt).toContain('Role: implementer');
+  expect(prompt).toContain('Spec: docs/specs/SPEC-014-x.md');
+  expect(prompt).toContain('- src/a.ts');
+  expect(prompt).toContain('- src/run/**');
+  expect(prompt).toContain(p.result_path);
+  const args = buildArgs(p, prompt, '/s.json');
+  expect(args).toEqual([
+    '-p',
+    prompt,
+    '--model',
+    'model-under-test',
+    '--output-format',
+    'json',
+    '--permission-mode',
+    'dontAsk',
+    '--settings',
+    '/s.json',
+  ]);
+});

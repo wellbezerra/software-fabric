@@ -248,6 +248,32 @@ blocked validation. Recovering from a blocked state requires a separate action.
 stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
 required inputs.
 
+## Run an assignment headless
+
+`node scripts/factory.ts run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]`
+runs the stored packet with `claude -p`. It needs an armed factory, an approved spec matching its
+digest, the packet for the current tip, the same role and a `claude` rail. It never writes the
+ledger or submits.
+
+- Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
+  descends from `base_sha`; clean but unrelated moves to `base_sha`, dirty refuses.
+- Settings: `.factory/runs/SPEC-NNN/<tip>-<role>.settings.json` (`--settings`, `--model`,
+  `--output-format json`, `--permission-mode dontAsk`). Edits only in packet `writes` and the result
+  file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
+  holds packet data only. The result goes to `<repo>/<result_path>`.
+- Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. On, the
+  child gets `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  `OTEL_RESOURCE_ATTRIBUTES` (`factory.spec|role|tool|model`). `scripts/otel-headers.ts`
+  (`otelHeadersHelper`) prints the bearer header from `LANGWATCH_INGEST_KEY_FILE` (default
+  `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
+  else `{}`. The key is never in arguments, environment, records or diagnostics.
+- Timeout: 60 minutes, or `--timeout-minutes N`; the whole process tree is killed.
+- Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`,
+  `outcome`, `failure`, `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
+- Exit: 0 clean session with a valid result; 1 refusal or failure (diagnostic on stderr, record
+  written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
+- Code: `runCommand(root, schemas, args, { launcher })` takes a `Launcher` (`src/run/types.ts`).
+
 ## Deliver a validated spec
 
 Run `factory publish SPEC-NNN` in the clean, validated spec branch. With
