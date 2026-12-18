@@ -105,6 +105,7 @@ export function evidenceProblem(
   event: LedgerEvent,
   events: LedgerEvent[],
   spec: Spec,
+  acceptsValidationHead: (base: string, candidate: string) => boolean,
 ): string | undefined {
   const { last, validation, full, round } = history(events);
   if (!allowed(last, event.to, event.failure)) return 'invalid transition';
@@ -126,7 +127,9 @@ export function evidenceProblem(
     if (
       event.gate !== 'gate:full' ||
       event.round !== validation?.round ||
-      event.sha !== validation?.sha
+      !event.sha ||
+      !validation?.sha ||
+      !acceptsValidationHead(validation.sha, event.sha)
     ) {
       return 'invalid full gate evidence for validation round';
     }
@@ -148,7 +151,7 @@ export function evidenceProblem(
       return 'test correction requires changed HEAD and fresh validator assignment';
     }
   }
-  if ((event.to === 'awaiting_merge' || event.to === 'merged') && event.sha !== full?.sha) {
+  if ((event.from === 'reviewing' || event.to === 'merged') && event.sha !== full?.sha) {
     return 'review and merge require the validated HEAD';
   }
   if (event.to === 'awaiting_merge' && event.verdict !== 'APPROVED')

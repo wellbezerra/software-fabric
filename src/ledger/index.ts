@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { loadSchemas } from '../contracts/index.ts';
 import { checkBody } from '../specs/body.ts';
 import { parseFrontMatter } from '../specs/index.ts';
-import { clean, head, runGate } from './git.ts';
+import { acceptanceOnly, clean, head, runGate } from './git.ts';
 import {
   allowed,
   type Criterion,
@@ -84,7 +84,11 @@ function readLedger(file: string, missingAllowed: boolean): Buffer | null {
   }
 }
 
-function inspect(bytes: Buffer, file: string, id: string, spec: Spec) {
+function acceptsValidationHead(root: string, spec: string, base: string, candidate: string) {
+  return base === candidate || acceptanceOnly(root, spec, base, candidate);
+}
+
+function inspect(root: string, bytes: Buffer, file: string, id: string, spec: Spec) {
   const events: LedgerEvent[] = [];
   let tip: string | null = null;
   let start = 0;
@@ -107,7 +111,9 @@ function inspect(bytes: Buffer, file: string, id: string, spec: Spec) {
     if (event.spec !== id || event.issue !== spec.issue) fail('wrong spec or issue');
     if (event.prev !== tip || event.from !== (events.at(-1)?.to ?? null))
       fail('broken ledger chain');
-    const problem = evidenceProblem(event, events, spec);
+    const problem = evidenceProblem(event, events, spec, (base, candidate) =>
+      acceptsValidationHead(root, event.spec, base, candidate),
+    );
     if (problem) fail(problem);
     tip = createHash('sha256').update(raw).digest('hex');
     events.push(event);
@@ -116,11 +122,15 @@ function inspect(bytes: Buffer, file: string, id: string, spec: Spec) {
   return { events, tip };
 }
 
-export function verify(root: string, id: string): LedgerEvent[] {
+export function verifyHistory(root: string, id: string) {
   const file = join(root, pathFor(id));
   const bytes = readLedger(file, false);
   if (!bytes) throw new LedgerError(`${file}: cannot read ledger`, 2);
-  return inspect(bytes, file, id, specFor(root, id)).events;
+  return inspect(root, bytes, file, id, specFor(root, id));
+}
+
+export function verify(root: string, id: string): LedgerEvent[] {
+  return verifyHistory(root, id).events;
 }
 
 interface Result {
@@ -178,7 +188,11 @@ function buildEvent(
     if (result && result.role !== (isFast ? 'implementer' : 'validator'))
       throw new LedgerError('wrong result role');
     const sha = head(root);
-    if ((result && result.head_sha !== sha) || (!isFast && validation?.sha !== sha))
+    if (
+      (result && result.head_sha !== sha) ||
+      (!isFast &&
+        (!validation?.sha || !acceptsValidationHead(root, request.spec, validation.sha, sha)))
+    )
       throw new LedgerError('result or validation HEAD changed');
     const expectedRound = isFast ? round : validation?.round;
     if (request.round !== undefined && request.round !== expectedRound)
@@ -204,7 +218,8 @@ function buildEvent(
         event.criteria = result.criteria.map(({ id, status }) => ({ id, status }));
       if (failure && event.to === 'blocked') event.failure = failure;
     }
-    if (isFast && event.to === 'validating') event.deviations = result?.deviations ?? [];
+    if (isFast && (event.to === 'validating' || result?.deviations))
+      event.deviations = result?.deviations ?? [];
   }
   if (event.to === 'validating') {
     if (request.round !== undefined && request.round !== round)
@@ -252,12 +267,14 @@ export function transition(root: string, request: TransitionRequest): LedgerEven
   try {
     const bytes = readLedger(file, true);
     const { tip, events } = bytes
-      ? inspect(bytes, file, request.spec, spec)
+      ? inspect(root, bytes, file, request.spec, spec)
       : { tip: null, events: [] };
     if (request.prev !== tip) throw new LedgerError('stale ledger tip');
     const event = buildEvent(root, path, request, events, spec);
     if (!schema('ledger-event.v1')(event)) throw new LedgerError('invalid ledger event schema');
-    const problem = evidenceProblem(event, events, spec);
+    const problem = evidenceProblem(event, events, spec, (base, candidate) =>
+      acceptsValidationHead(root, event.spec, base, candidate),
+    );
     if (problem) throw new LedgerError(problem);
     const temp = join(lock, 'next');
     writeFileSync(

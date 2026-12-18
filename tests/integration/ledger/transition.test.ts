@@ -122,7 +122,13 @@ it('uses the actual fast gate exit and tested commit when an agent claims succes
   const sha = checkout(1, 0);
   startImplementation();
   const blocked = step({ to: 'validating', result: implementation(sha) });
-  expect(blocked).toMatchObject({ to: 'blocked', sha, gate: 'gate:fast', exit_code: 1 });
+  expect(blocked).toMatchObject({
+    to: 'blocked',
+    sha,
+    gate: 'gate:fast',
+    exit_code: 1,
+    deviations,
+  });
   expect(verify(cwd, spec).at(-1)).toEqual(blocked);
 });
 
@@ -188,4 +194,78 @@ it('records a failed full gate and requires a corrected commit for the next roun
     [1, 1],
     [2, 0],
   ]);
+});
+
+it('records and replays the exact acceptance-only validation commit', () => {
+  const base = checkout(0, 0);
+  startImplementation();
+  step({ to: 'validating', result: implementation(base) });
+  const directory = `tests/acceptance/${spec}`;
+  mkdirSync(join(cwd, directory), { recursive: true });
+  writeFileSync(join(cwd, directory, 'proof.ts'), 'export {};\n');
+  git('add', directory);
+  const accepted = commitFixture('add acceptance proof');
+  const reviewing = step({ to: 'reviewing', result: validation(accepted) });
+  expect(reviewing).toMatchObject({ to: 'reviewing', sha: accepted, round: 1 });
+  expect(verify(cwd, spec).at(-1)).toEqual(reviewing);
+
+  writeFileSync(join(cwd, 'outside.ts'), 'export {};\n');
+  git('add', 'outside.ts');
+  const mixed = commitFixture('change outside the acceptance directory');
+  const bytes = readFileSync(ledger, 'utf8');
+  writeFileSync(
+    ledger,
+    bytes.replace(JSON.stringify(reviewing), JSON.stringify({ ...reviewing, sha: mixed })),
+  );
+  expect(() => verify(cwd, spec)).toThrow('invalid full gate evidence');
+});
+
+it('refuses a validator branch that changes an outside path and then reverts it', () => {
+  const base = checkout(0, 0);
+  startImplementation();
+  step({ to: 'validating', result: implementation(base) });
+  writeFileSync(join(cwd, 'outside.ts'), 'export {};\n');
+  git('add', 'outside.ts');
+  commitFixture('change outside the acceptance directory');
+  git('rm', 'outside.ts');
+  const directory = `tests/acceptance/${spec}`;
+  mkdirSync(join(cwd, directory), { recursive: true });
+  writeFileSync(join(cwd, directory, 'proof.ts'), 'export {};\n');
+  git('add', directory);
+  const sha = commitFixture('revert outside changes and add acceptance proof');
+  const bytes = readFileSync(ledger);
+  expect(() => step({ to: 'reviewing', result: validation(sha) })).toThrow(
+    'validation HEAD changed',
+  );
+  expect(readFileSync(ledger)).toEqual(bytes);
+});
+
+it('refuses a merge that only introduces an acceptance proof', () => {
+  const base = checkout(0, 0);
+  startImplementation();
+  step({ to: 'validating', result: implementation(base) });
+  const directory = `tests/acceptance/${spec}`;
+  git('switch', '-qc', 'proof');
+  mkdirSync(join(cwd, directory), { recursive: true });
+  writeFileSync(join(cwd, directory, 'proof.ts'), 'export {};\n');
+  git('add', directory);
+  commitFixture('add acceptance proof');
+  git('switch', '-q', 'fixture');
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.test',
+    'merge',
+    '--no-ff',
+    '-qm',
+    'merge proof',
+    'proof',
+  );
+  const sha = git('rev-parse', 'HEAD');
+  const bytes = readFileSync(ledger);
+  expect(() => step({ to: 'reviewing', result: validation(sha) })).toThrow(
+    'validation HEAD changed',
+  );
+  expect(readFileSync(ledger)).toEqual(bytes);
 });
