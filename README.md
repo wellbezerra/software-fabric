@@ -129,6 +129,10 @@ performed by the owner into `main`, and the Development field of the PR. Program
 `prepareRelease`, `finalizeRelease` and `releaseCommand` in `src/release/command.ts`, with an injected
 `ReleaseAdapter` (`src/release/types.ts`) for offline tests.
 
+Both commands print a JSON result: `prepare` gives `{version, pull, created, manifest, digest}` and
+`finalize` gives `{version, pull, tag, tagCreated, labeled}`, where `tag` is the commit SHA the tag points
+to (the tag name is `version`) and `labeled` lists only the issues labeled by that run.
+
 ## Contracts
 
 Everything an agent hands to the factory, and everything the factory hands to an agent or writes as

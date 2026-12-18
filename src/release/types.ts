@@ -58,19 +58,29 @@ export interface ReleaseConfig {
   issues: number[];
 }
 
+/** One spec of the release batch. */
 export interface ManifestSpec {
+  /** Spec identifier, `SPEC-NNN`. */
   id: string;
+  /** Number of the GitHub issue the spec resolves. */
   issue: number;
+  /** Full SHAs of the batch commits that mention this spec. */
   commits: string[];
 }
 
 /** The deterministic batch record kept outside the PR body. */
 export interface ReleaseManifest {
+  /** Release version tag, `vX.Y.Z`. */
   version: string;
+  /** Previous release tag reachable from the head, or null for the first release. */
   previous: string | null;
+  /** Branch the release pull request merges into. */
   base: 'main';
+  /** Develop head SHA the batch was computed from. */
   head: string;
+  /** Commits since `previous` up to `head`, with their subject lines. */
   commits: { sha: string; subject: string }[];
+  /** Specs referenced by the batch commits, each with its issue and commits. */
   specs: ManifestSpec[];
   /** Sorted issue numbers that must appear in the PR Development field. */
   issues: number[];
@@ -78,30 +88,51 @@ export interface ReleaseManifest {
   digest: string;
 }
 
+/** Verified ledger state of one spec. */
 export interface SpecState {
+  /** Number of the spec's GitHub issue. */
   issue: number;
+  /** True when the spec is merged in its verified ledger. */
   merged: boolean;
 }
 
+/** Injectable dependencies of the release functions; all optional. */
 export interface ReleaseDeps {
+  /** Remote operations; defaults to the GitHub adapter built from the config and token. */
   adapter?: ReleaseAdapter;
+  /** GitHub token used to build the default adapter; ignored when `adapter` is given. */
   token?: string | undefined;
   /** Verified ledger reader; defaults to the ledger of `root`. */
   specState?: (root: string, id: string) => SpecState;
 }
 
+/** Result of `prepareRelease`, printed as JSON by `factory release prepare`. */
 export interface PrepareResult {
+  /** Release version tag, `vX.Y.Z`. */
   version: string;
+  /** Number of the develop to main release pull request. */
   pull: number;
+  /** True when this run created the pull request, false when it reused the open one. */
   created: boolean;
+  /** Path of the manifest file, `<root>/.factory/releases/vX.Y.Z.json`, as joined onto the repository root. */
   manifest: string;
+  /** sha256 digest of the manifest. */
   digest: string;
 }
 
+/** Result of `finalizeRelease`, printed as JSON by `factory release finalize`. */
 export interface FinalizeResult {
+  /** Release version tag name, `vX.Y.Z`. */
   version: string;
+  /** Number of the merged release pull request. */
   pull: number;
+  /**
+   * The commit SHA the tag points to (the merge commit of the release pull request),
+   * not the tag name; the tag name is `version`.
+   */
   tag: string;
+  /** True when this run created the tag, false when it already existed at that commit. */
   tagCreated: boolean;
+  /** Issue numbers labeled with the version by this run (already labeled ones are omitted). */
   labeled: number[];
 }
