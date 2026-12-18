@@ -32,7 +32,6 @@ npm run gate:full   # gate:fast, then integration tests, then acceptance tests
 - `gate:fast` runs `lint` (Biome check with warnings as errors, which also bans `.only`, `.skip`
   and `@ts-ignore`), then `check:docs` (`AGENTS.md` rules table, tool adapters and ADRs; prints
   `<file>:<line>: <problem>` and exits 1 on drift), then `typecheck` (`tsc --noEmit`), then the unit tests.
-- `gate:full` runs `gate:fast`, then the integration tests, then the acceptance tests.
 - Both stop at the first failing step and exit non-zero. `npm run format` rewrites formatting
   locally and is not a gate.
 
@@ -46,13 +45,12 @@ Test layers and the time limit per case:
 
 ## Git hooks
 
-`npm ci` runs `prepare`, which sets `core.hooksPath` to `.githooks/` (a no-op outside a git
-repository). The hooks need only `git` and `node`.
+`npm ci` runs `prepare`, which sets `core.hooksPath` to `.githooks/` (a no-op outside git). The hooks need only `git` and `node`.
 
 - `pre-commit` refuses: a commit on `main` or `develop` (a detached HEAD is allowed); a staged file
   above 20480 bytes (`package-lock.json` is exempt); a staged `.env*` file (except `.env.example`);
   text that looks like a secret (private key, GitHub token, Anthropic key, AWS access key,
-  hard-coded credential; the message names the file and kind, never the text); and a lint
+  hard-coded credential; the message names the file and kind, not the text); and a lint
   suppression or `@ts-nocheck` in a `.ts`, `.tsx`, `.js` or `.mjs` file.
 - `commit-msg` refuses a header that is not `type(scope)!: subject` (types: `feat`, `fix`, `docs`,
   `test`, `chore`, `refactor`, `perf`, `ci`, `build`, `revert`, `style`; at most 100 characters;
@@ -62,22 +60,22 @@ repository). The hooks need only `git` and `node`.
 
 `git commit --no-verify` skips the hooks. The CI re-runs the same checks over every commit of a
 pull request with `node scripts/hooks/check-commit.ts --message <file> --files <path>...`, which
-prints the same problem lines and exits 1 on any problem.
+prints the same lines and exits 1 on a problem.
 
 ## CI and releases
 
-Every pull request into `develop` or `main`, and every push to them, runs `.github/workflows/ci.yml`:
+Every pull request into, and every push to, `develop` or `main` runs `.github/workflows/ci.yml`:
 
 - `gate`: `npm ci` and `npm run gate:full`.
 - `commits` (pull requests only): `scripts/ci/check-pr-commits.ts` re-checks every commit of the pull
-  request with the commit hook rules, so `--no-verify` is not a way around them. It takes `--target <branch>` (the base branch of the pull
-  request); with `main`, a release pull request, only the protected-suite rule is skipped.
+  request with the commit hook rules, so `--no-verify` cannot skip them. It takes `--target <branch>` (the pull request base);
+  with `main`, a release pull request, only the protected-suite rule is skipped.
 - `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
 
 The protection of both branches lives in `.github/rulesets/develop.json` and `main.json`: no
 deletion, no force push, a pull request, and the checks above. `npm run protection:check` compares
 them with GitHub and exits 1 on any difference; `npm run protection:apply` creates or updates the
-live rulesets (only the owner's GitHub credentials can).
+live rulesets (owner credentials only).
 
 To release, the owner opens a pull request from `develop` into `main` and merges it. The release
 workflow then runs `npm run release:plan`: the version comes from all commits since the last `vX.Y.Z`
@@ -252,27 +250,28 @@ required inputs.
 
 `node scripts/factory.ts run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]`
 runs the stored packet with `claude -p`. It needs an armed factory, an approved spec matching its
-digest, the packet for the current tip, the same role and a `claude` rail. It never writes the
+digest, the current packet, the same role and a `claude` rail. It never writes the
 ledger or submits.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
-  descends from `base_sha`; clean but unrelated moves to `base_sha`, dirty refuses.
-- Settings: `.factory/runs/SPEC-NNN/<tip>-<role>.settings.json` (`--settings`, `--model`,
-  `--output-format json`, `--permission-mode dontAsk`). Edits only in packet `writes` and the result
+  descends from it; clean but unrelated moves to it, dirty refuses.
+- Settings: `.factory/runs/SPEC-NNN/<tip>-<role>.settings.json` (`--settings`, `--model`, `--output-format json`,
+  `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
-  holds packet data only. The result goes to `<repo>/<result_path>`.
-- Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. On, the
-  child gets `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  holds packet data only; the result goes to `<repo>/<result_path>`.
+- Sandbox: the settings enable Claude Code's OS sandbox (`failIfUnavailable`, no network, no
+  unsandboxed commands), so `node` and `npm` cannot bypass the denials. It needs bubblewrap and
+  socat on Linux, or the run fails.
+- Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. The child gets `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
   `OTEL_RESOURCE_ATTRIBUTES` (`factory.spec|role|tool|model`). `scripts/otel-headers.ts`
-  (`otelHeadersHelper`) prints the bearer header from `LANGWATCH_INGEST_KEY_FILE` (default
+  (`otelHeadersHelper`) prints the bearer from `LANGWATCH_INGEST_KEY_FILE` (default
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
-  else `{}`. The key is never in arguments, environment, records or diagnostics.
-- Timeout: 60 min, or `--timeout-minutes 1..1440`; the whole process tree is killed.
-- Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`,
-  `outcome`, `failure`, `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
-- Exit: 0 clean session with a valid result; 1 refusal or failure (diagnostic on stderr, record
-  written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
-- Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`); sandbox: `docs/run.md`.
+  else `{}`. The key never appears in arguments, environment, records or output.
+- Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
+- Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
+  `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
+- Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
+- Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`).
 
 ## Deliver a validated spec
 
