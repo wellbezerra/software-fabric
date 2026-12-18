@@ -1,7 +1,18 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 /** Variable naming the LangWatch OTLP endpoint. Unset or blank means telemetry off. */
 export const ENDPOINT_VAR = 'LANGWATCH_OTEL_ENDPOINT';
 /** Variable overriding the ingest key file (default `~/.config/langwatch/ingest-key`). */
 export const KEY_FILE_VAR = 'LANGWATCH_INGEST_KEY_FILE';
+
+/** The ingest key file: `LANGWATCH_INGEST_KEY_FILE` when set, else `~/.config/langwatch/ingest-key`. */
+export function keyFilePath(env: NodeJS.ProcessEnv): string {
+  const set = env[KEY_FILE_VAR];
+  return set !== undefined && set.trim() !== ''
+    ? set
+    : join(homedir(), '.config/langwatch/ingest-key');
+}
 
 /** Result of reading the endpoint variable. */
 export interface EndpointResult {

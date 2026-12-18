@@ -1,19 +1,45 @@
 import { randomBytes } from 'node:crypto';
-import { linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockForBudget, budgetReport, exhausted, exhaustedMessage } from '../budget/index.ts';
+import {
+  blockForBudget,
+  budgetReport,
+  costUsd,
+  exhausted,
+  exhaustedMessage,
+  readPrices,
+} from '../budget/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { checkPacket, loadPacket, makePacket, packetPath } from '../workflow/assignment.ts';
 import { requireApprovedScope, snapshot } from '../workflow/index.ts';
 import { armed, exists, read, readSpec } from '../workflow/repository.ts';
+import { buildCodexArgs, parseCodexStream } from './codex.ts';
+import { buildTraceRequest, defaultExporter } from './export.ts';
 import { defaultLauncher } from './launcher.ts';
 import { buildArgs, buildPrompt, buildSettings } from './settings.ts';
-import { childEnvironment, ENDPOINT_VAR, endpointFromEnvironment } from './telemetry.ts';
-import type { LaunchOutcome, RunOptions, RunOutcome, RunRecord, WorkRole } from './types.ts';
-import { prepareWorktree } from './worktree.ts';
+import {
+  bearerHeaders,
+  childEnvironment,
+  ENDPOINT_VAR,
+  endpointFromEnvironment,
+  KEY_FILE_VAR,
+  keyFilePath,
+} from './telemetry.ts';
+import type {
+  LaunchOutcome,
+  LaunchSpec,
+  RunOptions,
+  RunOutcome,
+  RunRecord,
+  TraceExporter,
+  WorkRole,
+} from './types.ts';
+import { changedSince, headOf, prepareWorktree, snapshotIgnored } from './worktree.ts';
 
+export { buildCodexArgs, parseCodexStream } from './codex.ts';
+export { buildTraceRequest, defaultExporter } from './export.ts';
 export { createLauncher, defaultLauncher } from './launcher.ts';
 export { buildArgs, buildPrompt, buildSettings } from './settings.ts';
 export { bearerHeaders, childEnvironment, endpointFromEnvironment } from './telemetry.ts';
@@ -21,7 +47,7 @@ export type * from './types.ts';
 
 const ROLES: string[] = ['implementer', 'validator', 'pr-reviewer'];
 const USAGE =
-  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]';
+  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N]';
 const helperScript = fileURLToPath(new URL('../../scripts/otel-headers.ts', import.meta.url));
 
 /** Single-quotes a path for a POSIX shell, escaping embedded single quotes. */
@@ -52,12 +78,16 @@ function parseArgs(args: string[]) {
   }
   const tool = values.get('--tool');
   if (!tool) throw usage('missing --tool');
-  if (tool === 'codex') throw usage('--tool codex is unsupported until SPEC-016');
-  if (tool !== 'claude') throw usage(`unsupported tool: ${tool}`);
+  if (tool !== 'claude' && tool !== 'codex') throw usage(`unsupported tool: ${tool}`);
   const minutes = values.get('--timeout-minutes');
   if ((minutes !== undefined && !/^[1-9]\d*$/.test(minutes)) || Number(minutes) > 1440)
     throw usage('--timeout-minutes must be an integer from 1 to 1440');
-  return { role: role as WorkRole, id, minutes: minutes === undefined ? 60 : Number(minutes) };
+  return {
+    role: role as WorkRole,
+    id,
+    tool: tool as 'claude' | 'codex',
+    minutes: minutes === undefined ? 60 : Number(minutes),
+  };
 }
 
 function claudeDocument(stdout: string): Record<string, unknown> | undefined {
@@ -85,8 +115,44 @@ function resultState(schemas: SchemaSet, file: string) {
   }
 }
 
+/** Posts the span of a Codex run. Returns a warning text on any failure, never throws. */
+async function exportTrace(
+  endpoint: string,
+  keyFile: string,
+  exporter: TraceExporter,
+  record: RunRecord,
+): Promise<string | null> {
+  let key = '';
+  try {
+    key = readFileSync(keyFile, 'utf8').trim();
+    const headers = bearerHeaders(key);
+    if (headers === null) return 'warning: trace not exported: ingest key file is empty or invalid';
+    await exporter(
+      buildTraceRequest(endpoint, headers, {
+        spec: record.spec,
+        role: record.role,
+        tool: record.tool,
+        model: record.model,
+        inputTokens: record.input_tokens,
+        cachedInputTokens: record.cached_input_tokens,
+        outputTokens: record.output_tokens,
+        costUsd: record.cost_usd,
+        exitStatus: record.exit_status,
+        outcome: record.outcome,
+        startedAt: record.started_at,
+        endedAt: record.ended_at,
+      }),
+    );
+    return null;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown error';
+    const safe = key === '' ? reason : reason.replaceAll(key, '[redacted]');
+    return `warning: trace not exported: ${safe}`;
+  }
+}
+
 /**
- * Runs `factory run <role> SPEC-NNN --tool claude [--timeout-minutes N]`. Refusals and usage
+ * Runs `factory run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N]`. Refusals and usage
  * errors throw {@link LedgerError} (exit 1 and 2) before any session. After a session it always
  * writes the run record and returns it with the exit code: 0 only for a clean session with a
  * valid result. It never writes the ledger and never submits.
@@ -97,7 +163,8 @@ export async function runCommand(
   args: string[],
   options: RunOptions = {},
 ): Promise<RunOutcome> {
-  const { role, id, minutes } = parseArgs(args);
+  const { role, id, tool, minutes } = parseArgs(args);
+  const codex = tool === 'codex';
   const env = options.env ?? process.env;
   const now = options.now ?? (() => new Date());
   const launcher = options.launcher ?? defaultLauncher;
@@ -124,8 +191,9 @@ export async function runCommand(
   }
   if (packet.role !== role)
     throw new LedgerError(`role ${role} does not match the assigned role ${packet.role}`);
-  if (packet.rail !== 'claude')
-    throw new LedgerError(`assignment rail is ${packet.rail}, not claude`);
+  const rail = codex ? 'openai' : 'claude';
+  if (packet.rail !== rail) throw new LedgerError(`assignment rail is ${packet.rail}, not ${rail}`);
+  const prices = codex ? readPrices(root) : {};
 
   const before = budgetReport(root, schemas, id, state.events);
   if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
@@ -144,43 +212,75 @@ export async function runCommand(
   const startedAt = now();
   const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const base = `${tip}-${stamp}-${randomBytes(2).toString('hex')}-${role}`;
-  const settingsFile = join(runs, `${base}.settings.json`);
-  const helper =
-    telemetry.endpoint === null
-      ? null
-      : `${shellQuote(process.execPath)} ${shellQuote(helperScript)}`;
-  writeFileSync(
-    settingsFile,
-    `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,
-  );
+  const prompt = buildPrompt(packet, resultFile);
+  const headBefore = headOf(worktree);
+  const ignoredBefore = snapshotIgnored(worktree);
+  let spec: LaunchSpec;
+  if (codex) {
+    // Codex has no settings file or headers helper: it gets no telemetry and no key file.
+    const clean = childEnvironment(env, null, { spec: id, role, tool, model: packet.model });
+    delete clean[KEY_FILE_VAR];
+    spec = {
+      command: 'codex',
+      args: buildCodexArgs(packet, prompt, worktree, dirname(resultFile)),
+      cwd: worktree,
+      env: clean,
+      timeoutMs: minutes * 60_000,
+    };
+  } else {
+    const settingsFile = join(runs, `${base}.settings.json`);
+    const helper =
+      telemetry.endpoint === null
+        ? null
+        : `${shellQuote(process.execPath)} ${shellQuote(helperScript)}`;
+    writeFileSync(
+      settingsFile,
+      `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,
+    );
+    spec = {
+      command: 'claude',
+      args: buildArgs(packet, prompt, settingsFile),
+      cwd: worktree,
+      env: childEnvironment(env, telemetry.endpoint, { spec: id, role, tool, model: packet.model }),
+      timeoutMs: minutes * 60_000,
+    };
+  }
 
-  const outcome: LaunchOutcome = await launcher({
-    command: 'claude',
-    args: buildArgs(packet, buildPrompt(packet, resultFile), settingsFile),
-    cwd: worktree,
-    env: childEnvironment(env, telemetry.endpoint, {
-      spec: id,
-      role,
-      tool: 'claude',
-      model: packet.model,
-    }),
-    timeoutMs: minutes * 60_000,
-  });
+  const outcome: LaunchOutcome = await launcher(spec);
   const endedAt = now();
 
-  const doc = claudeDocument(outcome.stdout);
-  const usage = (doc?.usage ?? {}) as Record<string, unknown>;
+  let violations: string[] = [];
+  let listingFailed = false;
+  if (!outcome.spawnError) {
+    const changed =
+      headBefore === null || ignoredBefore === null
+        ? null
+        : changedSince(worktree, headBefore, ignoredBefore);
+    if (changed === null) listingFailed = true;
+    else
+      violations = changed.filter((path) => !packet.writes.some((glob) => matchesGlob(path, glob)));
+  }
   const result = resultState(schemas, resultFile);
+  const doc = codex ? undefined : claudeDocument(outcome.stdout);
+  const usage = (doc?.usage ?? {}) as Record<string, unknown>;
+  const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
+  const inputTokens = stream ? stream.inputTokens : count(usage.input_tokens);
+  const outputTokens = stream ? stream.outputTokens : count(usage.output_tokens);
+  const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
   let failure: string | null = null;
   if (outcome.spawnError)
     failure =
       outcome.spawnError === 'ENOENT'
-        ? 'claude binary not found'
-        : `cannot start claude (${outcome.spawnError})`;
+        ? `${tool} binary not found`
+        : `cannot start ${tool} (${outcome.spawnError})`;
   else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
-  else if (outcome.exitCode !== 0) failure = `claude exited with status ${outcome.exitCode}`;
-  else if (!doc) failure = 'unparsable claude output';
-  else if (doc.is_error === true) failure = 'claude reported an error';
+  else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
+  else if (listingFailed) failure = 'cannot list the changes in the worktree';
+  else if (violations.length > 0)
+    failure = `changes outside the packet writes: ${violations.join(', ')}`;
+  else if (stream && !stream.completed) failure = 'codex output has no turn.completed event';
+  else if (!stream && !doc) failure = 'unparsable claude output';
+  else if (doc?.is_error === true) failure = 'claude reported an error';
   else if (!result.exists) failure = 'no result file for the assignment';
   else if (!result.valid) failure = 'result does not validate against result.v1';
 
@@ -188,7 +288,7 @@ export async function runCommand(
     schema: 'run-record.v1',
     spec: id,
     role,
-    tool: 'claude',
+    tool,
     model: packet.model,
     tip,
     started_at: startedAt.toISOString(),
@@ -196,10 +296,18 @@ export async function runCommand(
     exit_status: outcome.exitCode,
     outcome: failure === null ? 'ok' : 'failed',
     failure,
-    session_id: typeof doc?.session_id === 'string' ? doc.session_id : null,
-    input_tokens: count(usage.input_tokens),
-    output_tokens: count(usage.output_tokens),
-    cost_usd: count(doc?.total_cost_usd),
+    session_id: stream
+      ? stream.threadId
+      : typeof doc?.session_id === 'string'
+        ? doc.session_id
+        : null,
+    input_tokens: inputTokens,
+    cached_input_tokens: cachedTokens,
+    output_tokens: outputTokens,
+    cost_usd: stream
+      ? costUsd(prices[packet.model], inputTokens, cachedTokens, outputTokens)
+      : count(doc?.total_cost_usd),
+    write_violations: violations,
     telemetry: telemetry.endpoint !== null,
     result_exists: result.exists,
     result_valid: result.valid,
@@ -211,6 +319,17 @@ export async function runCommand(
   } finally {
     rmSync(`${file}.tmp`, { force: true });
   }
+  const warnings: string[] = [];
+  if (codex && telemetry.endpoint !== null) {
+    const warning = await exportTrace(
+      telemetry.endpoint,
+      keyFilePath(env),
+      options.exporter ?? defaultExporter,
+      record,
+    );
+    if (warning !== null) warnings.push(warning);
+  }
+  const warned = (text?: string) => [text, ...warnings].filter(Boolean).join('\n') || undefined;
   const after = budgetReport(root, schemas, id, state.events);
   if (exhausted(after)) {
     blockForBudget(root, id, state.last.issue, tip, after);
@@ -219,10 +338,17 @@ export async function runCommand(
       data: record,
       exitCode: 1,
       blocked: true,
-      diagnostic: failure === null ? note : `${id} ${role}: ${failure}\n${note}`,
+      warnings,
+      diagnostic: warned(failure === null ? note : `${id} ${role}: ${failure}\n${note}`),
     };
   }
   return failure === null
-    ? { data: record, exitCode: 0, blocked: false }
-    : { data: record, exitCode: 1, blocked: false, diagnostic: `${id} ${role}: ${failure}` };
+    ? { data: record, exitCode: 0, blocked: false, warnings, diagnostic: warned() }
+    : {
+        data: record,
+        exitCode: 1,
+        blocked: false,
+        warnings,
+        diagnostic: warned(`${id} ${role}: ${failure}`),
+      };
 }

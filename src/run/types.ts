@@ -4,9 +4,12 @@ export type { Packet, WorkRole };
 
 /** Everything the launcher needs to start one headless Claude Code session. */
 export interface LaunchSpec {
-  /** The executable to start. Always `claude` for the default launcher. */
+  /** The executable to start: `claude` or `codex`. */
   command: string;
-  /** Arguments: `-p <prompt> --model <m> --output-format json --permission-mode dontAsk --settings <file>`. */
+  /**
+   * Claude Code: `-p <prompt> --model <m> --output-format json --permission-mode dontAsk --settings <file>`.
+   * Codex: `exec -m <m> -s workspace-write -C <worktree> --json --ephemeral --add-dir <result dir> <prompt>`.
+   */
   args: string[];
   /** The per-spec worktree, `.factory/worktrees/SPEC-NNN`. */
   cwd: string;
@@ -20,7 +23,7 @@ export interface LaunchSpec {
 export interface LaunchOutcome {
   /** Exit code of the child, or null when it was killed or never started. */
   exitCode: number | null;
-  /** Captured standard output (Claude Code's JSON document). */
+  /** Captured standard output (Claude Code's JSON document, or Codex's JSONL events). */
   stdout: string;
   /** Captured standard error. */
   stderr: string;
@@ -38,12 +41,48 @@ export type Launcher = (spec: LaunchSpec) => Promise<LaunchOutcome>;
 
 /** Options of {@link runCommand}. */
 export interface RunOptions {
-  /** The launcher. Defaults to {@link defaultLauncher}, which spawns `claude` detached. */
+  /** The launcher. Defaults to {@link defaultLauncher}, which spawns `claude` or `codex` detached. */
   launcher?: Launcher;
   /** The environment the run reads (default `process.env`). */
   env?: NodeJS.ProcessEnv;
   /** Clock used for the record timestamps. */
   now?: () => Date;
+  /**
+   * Posts the Codex trace span. Defaults to {@link defaultExporter} (an HTTP POST). It may reject;
+   * the run then only prints a warning. Never called for Claude Code runs or when telemetry is off.
+   */
+  exporter?: TraceExporter;
+}
+
+/** One OTLP/HTTP request: URL, headers (including the bearer header) and JSON body. */
+export interface TraceRequest {
+  /** `<LANGWATCH_OTEL_ENDPOINT>/v1/traces`. */
+  url: string;
+  headers: Record<string, string>;
+  body: string;
+}
+
+/**
+ * Sends one trace request and resolves when the collector accepted it. It must reject on any
+ * failure. Tests inject a fake so that nothing leaves the machine.
+ */
+export type TraceExporter = (request: TraceRequest) => Promise<void>;
+
+/** The facts of one finished session that become the exported span. */
+export interface TraceSpan {
+  spec: string;
+  role: string;
+  tool: string;
+  model: string;
+  inputTokens: number | null;
+  cachedInputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  exitStatus: number | null;
+  outcome: 'ok' | 'failed';
+  /** ISO 8601 timestamps. */
+  startedAt: string;
+  endedAt: string;
 }
 
 /** Claude Code settings JSON generated per run. */
@@ -69,7 +108,8 @@ export interface RunRecord {
   schema: 'run-record.v1';
   spec: string;
   role: WorkRole;
-  tool: 'claude';
+  /** The tool that ran: `claude` (rail claude) or `codex` (rail openai). */
+  tool: 'claude' | 'codex';
   model: string;
   tip: string;
   started_at: string;
@@ -80,22 +120,37 @@ export interface RunRecord {
   outcome: 'ok' | 'failed';
   /** The specific diagnostic when `outcome` is `failed`. */
   failure: string | null;
+  /** Claude Code `session_id`, or the Codex `thread_id` of `thread.started`. */
   session_id: string | null;
+  /** Input tokens (for Codex, including the cached ones). */
   input_tokens: number | null;
+  /** Cached input tokens: Claude Code `cache_read_input_tokens`, Codex `cached_input_tokens`. */
+  cached_input_tokens: number | null;
   output_tokens: number | null;
-  /** Cost in USD as reported by Claude Code. */
+  /**
+   * Cost in USD. Claude Code reports it; for Codex it is computed from `factory.yaml`
+   * `prices.<model>`, or null without a price (SPEC-015 counts it as unmeasured).
+   */
   cost_usd: number | null;
+  /**
+   * Paths changed in the worktree since the session started (committed or not, untracked
+   * included, gitignored excluded) that match no packet `writes` glob. Non-empty fails the run.
+   */
+  write_violations: string[];
+  /** True when `LANGWATCH_OTEL_ENDPOINT` was set, so the session was traced. */
   telemetry: boolean;
   result_exists: boolean;
   /** The result file validates against `result.v1`. */
   result_valid: boolean;
 }
 
-/** Outcome of {@link runCommand}: the record, the exit code and the stderr diagnostic. */
+/** Outcome of {@link runCommand}: the record, the exit code and the stderr diagnostic (failure, budget note and warnings). */
 export interface RunOutcome {
   data: RunRecord;
   exitCode: 0 | 1;
-  diagnostic?: string;
+  diagnostic?: string | undefined;
+  /** Warnings that do not change the outcome, such as a failed trace export. Also in `diagnostic`. */
+  warnings: string[];
   /** True when this run recorded a `blocked` ledger event because the cost ceiling was reached. */
   blocked: boolean;
 }

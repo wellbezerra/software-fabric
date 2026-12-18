@@ -140,12 +140,11 @@ describe('SPEC-014 run: record, failures and usage', () => {
     expect(missingTool.stderr).toMatch(/tool/);
   }, 10_000);
 
-  it('AC8: reports --tool codex as unsupported with exit 2 and starts nothing', async () => {
+  it('AC8: accepts --tool codex since SPEC-016 and starts nothing without a packet', async () => {
     const fx = await fixture();
     const codex = await cli(fx, ['run', 'implementer', SPEC, '--tool', 'codex']);
-    expect(codex.code).toBe(2);
-    expect(codex.stderr).toMatch(/codex/);
-    expect(codex.stderr).toMatch(/unsupported/i);
+    expect(codex.code).not.toBe(2);
+    expect(codex.stderr).not.toMatch(/unsupported/i);
     const { calls, launcher } = fakeLauncher(fx, {
       spec: SPEC,
       role: 'implementer',

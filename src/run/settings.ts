@@ -11,6 +11,15 @@ const DENIED = [
   'Bash(wget:*)',
   'Bash(git add -f:*)',
   'Bash(git add --force:*)',
+  // Force in other flag positions; the post-session write-path check is the real enforcement.
+  ...['-A', '--all', '.', '-u', '--update'].flatMap((flag) => [
+    `Bash(git add ${flag} -f:*)`,
+    `Bash(git add ${flag} --force:*)`,
+  ]),
+  'Bash(git add -Af:*)',
+  'Bash(git add -fA:*)',
+  'Bash(git add -fu:*)',
+  'Bash(git add -uf:*)',
   'WebFetch',
   'WebSearch',
 ];

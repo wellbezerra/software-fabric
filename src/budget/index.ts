@@ -17,6 +17,7 @@ import {
   type SpecRisk,
 } from './types.ts';
 
+export { costUsd, readPrices } from './prices.ts';
 export type * from './types.ts';
 export { DEFAULT_CEILINGS } from './types.ts';
 

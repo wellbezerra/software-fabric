@@ -13,3 +13,5 @@ a record without one counts 0 and is listed as unmeasured.
   raise_usd, nonce, expires). Sign it like approval; `factory raise SPEC-NNN` reads the token on stdin and
   records one event with `raise_usd` back to the blocked-from state. Then `next` and `run` again.
 - Exit 0 done, 1 refusal, 2 usage. Types: `src/budget/types.ts`.
+
+Codex runs have no reported cost: the factory computes it from `factory.yaml` `prices.<model>` (see `docs/run.md`); without a price the record counts as unmeasured.

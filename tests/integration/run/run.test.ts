@@ -340,7 +340,6 @@ it('AC8 exits 2 and names the problem for bad usage', () => {
     [['wizard', spec, '--tool', 'claude'], 'unknown role'],
     [['implementer', 'SPEC-9', '--tool', 'claude'], 'SPEC-NNN'],
     [['implementer', spec], 'missing --tool'],
-    [['implementer', spec, '--tool', 'codex'], 'unsupported until SPEC-016'],
     [['implementer', spec, '--tool', 'other'], 'unsupported tool'],
   ];
   for (const [a, text] of cases) {
