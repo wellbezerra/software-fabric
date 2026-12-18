@@ -38,8 +38,10 @@ describe('AC1: the documented examples are valid', () => {
         .filter((document) => document.schema === 'result.v1')
         .map((document) => document.role),
     );
-    expect(schemas).toEqual(expect.arrayContaining(['packet.v1', 'result.v1', 'ledger-event.v1']));
-    expect(roles).toEqual(
+    expect([...schemas]).toEqual(
+      expect.arrayContaining(['packet.v1', 'result.v1', 'ledger-event.v1']),
+    );
+    expect([...roles]).toEqual(
       expect.arrayContaining(['implementer', 'validator', 'reviewer', 'pr-reviewer']),
     );
   });
