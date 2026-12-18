@@ -97,6 +97,8 @@ describe('models check and get', () => {
   it('exits 2 for unknown role, unknown rail, missing file and bad usage', () => {
     expect(factory(root, 'models', 'get', 'maintainer').code).toBe(2);
     expect(factory(root, 'models', 'get', 'validator', '--rail', 'gemini').code).toBe(2);
+    expect(factory(root, 'models', 'get', 'planner', '--rail', 'toString').code).toBe(2);
+    expect(factory(root, 'models', 'get', 'constructor').code).toBe(2);
     expect(factory(root, 'models', 'check', '--file', join(tmp, 'nope.yaml')).code).toBe(2);
     expect(factory(root, 'models').code).toBe(2);
     expect(factory(root, 'models', 'get').code).toBe(2);

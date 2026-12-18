@@ -70,6 +70,8 @@ describe('getModel', () => {
   it('returns null for an unknown role or rail', () => {
     expect(getModel(doc, 'maintainer')).toBeNull();
     expect(getModel(doc, 'validator', 'gemini')).toBeNull();
+    expect(getModel(doc, 'planner', 'toString')).toBeNull();
+    expect(getModel(doc, 'constructor')).toBeNull();
   });
 });
 

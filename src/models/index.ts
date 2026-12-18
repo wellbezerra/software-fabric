@@ -61,7 +61,7 @@ export function checkModelsText(
   if (found.length > 0) return { doc: null, problems: found };
   const doc = raw as ModelsFile;
   const problems: string[] = [];
-  if (!(doc.default_rail in doc.rails)) {
+  if (!Object.hasOwn(doc.rails, doc.default_rail)) {
     problems.push(
       formatProblem(file, null, {
         pointer: '/default_rail',
@@ -103,7 +103,8 @@ export function checkResultIndependence(
 
 /** Looks up a role's model; null when the rail or the role is unknown. */
 export function getModel(doc: ModelsFile, role: string, rail?: string): string | null {
-  const roles = doc.rails[rail ?? doc.default_rail];
-  if (!roles || !(ROLES as readonly string[]).includes(role)) return null;
-  return roles[role as Role].model;
+  const name = rail ?? doc.default_rail;
+  if (!Object.hasOwn(doc.rails, name) || !(ROLES as readonly string[]).includes(role)) return null;
+  const roles = doc.rails[name];
+  return roles && Object.hasOwn(roles, role) ? roles[role as Role].model : null;
 }
