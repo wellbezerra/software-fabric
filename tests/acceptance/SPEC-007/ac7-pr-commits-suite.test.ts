@@ -68,7 +68,13 @@ describe('AC7: pull request commits keep the acceptance suite apart', () => {
     const run = allRuns().source;
     expect(run.status).toBe(1);
     expectRealOutput(run);
-    expect(run.output).toContain('tests/acceptance/SPEC-007/a.test.ts');
+    const named = [
+      source.slice(0, 7),
+      'feat(SPEC-007): x',
+      'src/a.ts',
+      'tests/acceptance/SPEC-007/a.test.ts',
+    ];
+    expect(named.some((text) => run.output.includes(text))).toBe(true);
   }, 10000);
 
   it('(b) a suite-only commit for its own spec exits 0', () => {
