@@ -1,7 +1,13 @@
 // Re-checks every commit of base..head with the commit hook rules:
-//   node scripts/ci/check-pr-commits.ts --base <sha> --head <sha>
+//   node scripts/ci/check-pr-commits.ts --base <sha> --head <sha> [--target <branch>]
+// With --target main (a release pull request) the protected-suite rule is skipped.
 import { execFileSync } from 'node:child_process';
-import { checkCommit, formatBadCommit } from '../../src/ci/index.ts';
+import {
+  checkCommit,
+  checkProtectedSuite,
+  formatBadCommit,
+  protectedSuiteApplies,
+} from '../../src/ci/index.ts';
 import type { StagedFile } from '../../src/hooks/index.ts';
 
 const args = process.argv.slice(2);
@@ -9,10 +15,16 @@ const value = (flag: string): string | undefined => {
   const at = args.indexOf(flag);
   return at >= 0 ? args[at + 1] : undefined;
 };
+const targetAt = args.indexOf('--target');
+const target = value('--target');
+if (targetAt >= 0 && (target === undefined || target.startsWith('--'))) {
+  console.error('--target needs a branch name');
+  process.exit(2);
+}
 const base = value('--base');
 const head = value('--head');
 if (!base || !head) {
-  console.error('usage: check-pr-commits.ts --base <sha> --head <sha>');
+  console.error('usage: check-pr-commits.ts --base <sha> --head <sha> [--target <branch>]');
   process.exit(2);
 }
 
@@ -59,7 +71,15 @@ for (const sha of shas) {
       content: buffer.includes(0) ? null : buffer.toString('utf8'),
     };
   });
-  const lines = formatBadCommit(sha, subject, checkCommit(message, files));
+  const isMerge =
+    git('rev-list', '--parents', '-n', '1', sha).toString('utf8').trim().split(' ').length > 2;
+  const touched = git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', '-z', sha)
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean);
+  const protectedSuite =
+    isMerge || !protectedSuiteApplies(target) ? [] : checkProtectedSuite(subject, touched);
+  const lines = formatBadCommit(sha, subject, [...checkCommit(message, files), ...protectedSuite]);
   if (lines.length > 0) {
     bad++;
     for (const line of lines) console.error(line);

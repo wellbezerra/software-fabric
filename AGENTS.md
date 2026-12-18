@@ -18,30 +18,33 @@ enforced. Decisions are recorded in `docs/adr/`.
 Enforcement is `check: <path>` (a file that exists), `planned: SPEC-NNN` (a spec that will make it
 a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` verifies this table.
 
-| ID   | Rule                                                                                                                | Enforcement                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| R-01 | Lint and format errors fail the gate                                                                                | check: `biome.json`                  |
-| R-02 | No focused or skipped tests and no ts-ignore                                                                        | check: `biome.json`                  |
-| R-03 | Test time limits: 1 s per unit case, 10 s per integration or acceptance case                                        | check: `vitest.config.ts`            |
-| R-04 | Rules live only in AGENTS.md; tool adapters hold none                                                               | check: `scripts/check-docs.ts`       |
-| R-05 | No commits on main or develop; files up to 20 KB; no secret files or secret text; no lint suppressions              | check: `scripts/hooks/pre-commit.ts` |
-| R-06 | Commit messages follow Conventional Commits and carry no AI attribution                                             | check: `scripts/hooks/commit-msg.ts` |
-| R-07 | Changes reach develop only by pull request with green CI; main only by a release pull request reviewed by the owner | check: `scripts/protection.ts`       |
-| R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | planned: SPEC-006                    |
-| R-09 | Validator and PR reviewer use a model different from the implementer                                                | planned: SPEC-007                    |
-| R-10 | Subagents use the simplest model that solves the task                                                               | planned: SPEC-007                    |
-| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | planned: SPEC-008                    |
-| R-12 | The owner approves a spec's scope before implementation                                                             | planned: SPEC-010                    |
-| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                    |
-| R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                    |
-| R-15 | Coverage never drops                                                                                                | planned: SPEC-022                    |
-| R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                |
-| R-17 | When a check refuses an action, stop and report it; never work around it                                            | judgment: reviewer                   |
-| R-18 | Never read .env files; never put secrets in code, logs or messages                                                  | judgment: reviewer                   |
-| R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                  |
-| R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                      |
-| R-21 | Commits and pull requests are in English and in the owner's name                                                    | judgment: pr-reviewer                |
-| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                    |
+| ID   | Rule                                                                                                                | Enforcement                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| R-01 | Lint and format errors fail the gate                                                                                | check: `biome.json`                     |
+| R-02 | No focused or skipped tests and no ts-ignore                                                                        | check: `biome.json`                     |
+| R-03 | Test time limits: 1 s per unit case, 10 s per integration or acceptance case                                        | check: `vitest.config.ts`               |
+| R-04 | Rules live only in AGENTS.md; tool adapters hold none                                                               | check: `scripts/check-docs.ts`          |
+| R-05 | No commits on main or develop; files up to 20 KB; no secret files or secret text; no lint suppressions              | check: `scripts/hooks/pre-commit.ts`    |
+| R-06 | Commit messages follow Conventional Commits and carry no AI attribution                                             | check: `scripts/hooks/commit-msg.ts`    |
+| R-07 | Changes reach develop only by pull request with green CI; main only by a release pull request reviewed by the owner | check: `scripts/protection.ts`          |
+| R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | check: `schemas/spec.v1.json`           |
+| R-09 | Validator and PR reviewer use a model different from the implementer                                                | check: `schemas/models.v1.json`         |
+| R-10 | Subagents use the simplest model that solves the task                                                               | check: `models.yaml`                    |
+| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | planned: SPEC-008                       |
+| R-12 | The owner approves a spec's scope before implementation                                                             | planned: SPEC-010                       |
+| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                       |
+| R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                       |
+| R-15 | Coverage never drops                                                                                                | planned: SPEC-022                       |
+| R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                   |
+| R-17 | When a check refuses an action, stop and report it; never work around it                                            | judgment: reviewer                      |
+| R-18 | Never read .env files; never put secrets in code, logs or messages                                                  | judgment: reviewer                      |
+| R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                     |
+| R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                         |
+| R-21 | Commits and pull requests are in English and in the owner's name                                                    | judgment: pr-reviewer                   |
+| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                       |
+| R-23 | The implementer never changes the acceptance suite                                                                  | check: `scripts/ci/check-pr-commits.ts` |
+| R-24 | The planner and the orchestrator never write final code                                                             | judgment: pr-reviewer                   |
+| R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | planned: SPEC-008                       |
 
 ## Definition of Done
 
@@ -57,6 +60,8 @@ A spec is done only when all of these hold:
 8. The ledger is complete in the PR, and the orchestrator merged it into `develop`.
 
 ## Roles
+
+The model of every role comes from `models.yaml`, per rail.
 
 - **Owner**: approves a spec's scope and release pull requests to `main`. Writes plans and
   decisions in the vault. Never needs to review ordinary spec pull requests.
@@ -78,7 +83,8 @@ A spec is done only when all of these hold:
 - Give a subagent the minimum context it needs, and ask for a structured result, not a transcript.
 - Pick the simplest model that solves the task: search and inventory use the smallest model;
   implementation, tests and review use the mid model; architecture, synthesis and decisions use the
-  largest. This holds until `models.yaml` (SPEC-007) defines it.
+  largest. The model of each role and tier
+  comes from `models.yaml`; never hard-code one.
 - A subagent follows every rule here, including Safety. A subagent never decides scope.
 
 ## Safety

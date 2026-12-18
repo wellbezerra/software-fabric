@@ -1,0 +1,25 @@
+{
+  "schema": "result.v1",
+  "spec": "SPEC-005",
+  "role": "validator",
+  "model": "haiku",
+  "tool": "claude-code",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "started_at": "2026-12-18T10:00:00Z",
+  "duration_ms": 120000,
+  "verdict": "REJECTED",
+  "criteria": [
+    { "id": "AC1", "status": "pass", "duration_ms": 900 },
+    {
+      "id": "AC2",
+      "status": "fail",
+      "duration_ms": 1200,
+      "evidence": {
+        "command": "node scripts/factory.ts validate a.json",
+        "exit_code": 0,
+        "output": ""
+      }
+    },
+    { "id": "AC3", "status": "deferred", "duration_ms": 0, "reason": "needs the full pipeline" }
+  ]
+}

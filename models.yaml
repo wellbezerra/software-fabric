@@ -1,0 +1,49 @@
+# The model of every role, per rail (decision #43). Read by `factory models`.
+schema: models.v1
+default_rail: claude
+rails:
+  claude:
+    planner:
+      model: claude-opus-5-5
+      effort: high
+    implementer:
+      model: claude-sonnet-5-5
+      effort: medium
+    validator:
+      model: claude-haiku-5-5
+    reviewer:
+      model: claude-haiku-5-5
+    pr-reviewer:
+      model: claude-haiku-5-5
+    tiers:
+      small: claude-haiku-5-5
+      mid: claude-sonnet-5-5
+      large: claude-opus-5-5
+  openai:
+    planner:
+      model: gpt-6.2-astra
+    implementer:
+      model: gpt-6.2-sol
+      fallbacks: [gpt-5.4-mini]
+    validator:
+      model: gpt-6-luna
+      fallbacks: [gpt-5.4-nano]
+    reviewer:
+      model: gpt-6-luna
+      fallbacks: [gpt-5.4-nano]
+    pr-reviewer:
+      model: gpt-6-luna
+      fallbacks: [gpt-5.4-nano]
+    tiers:
+      small: gpt-6-luna
+      mid: gpt-6.2-sol
+      large: gpt-6.2-astra
+tasks:
+  search: small
+  inventory: small
+  implementation: mid
+  tests: mid
+  review: mid
+  architecture: large
+  synthesis: large
+  decision: large

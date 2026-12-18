@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/models.v1.json",
+  "title": "Models v1 (models.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "default_rail", "rails", "tasks"],
+  "properties": {
+    "schema": {
+      "const": "models.v1"
+    },
+    "default_rail": {
+      "enum": ["claude", "openai"]
+    },
+    "rails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claude", "openai"],
+      "properties": {
+        "claude": {
+          "$ref": "#/$defs/rail"
+        },
+        "openai": {
+          "$ref": "#/$defs/rail"
+        }
+      }
+    },
+    "tasks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "search",
+        "inventory",
+        "implementation",
+        "tests",
+        "review",
+        "architecture",
+        "synthesis",
+        "decision"
+      ],
+      "properties": {
+        "search": {
+          "enum": ["small", "mid", "large"]
+        },
+        "inventory": {
+          "enum": ["small", "mid", "large"]
+        },
+        "implementation": {
+          "enum": ["small", "mid", "large"]
+        },
+        "tests": {
+          "enum": ["small", "mid", "large"]
+        },
+        "review": {
+          "enum": ["small", "mid", "large"]
+        },
+        "architecture": {
+          "enum": ["small", "mid", "large"]
+        },
+        "synthesis": {
+          "enum": ["small", "mid", "large"]
+        },
+        "decision": {
+          "enum": ["small", "mid", "large"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "enum": ["low", "medium", "high"]
+        },
+        "fallbacks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "rail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["planner", "implementer", "validator", "reviewer", "pr-reviewer", "tiers"],
+      "properties": {
+        "planner": {
+          "$ref": "#/$defs/role"
+        },
+        "implementer": {
+          "$ref": "#/$defs/role"
+        },
+        "validator": {
+          "$ref": "#/$defs/role"
+        },
+        "reviewer": {
+          "$ref": "#/$defs/role"
+        },
+        "pr-reviewer": {
+          "$ref": "#/$defs/role"
+        },
+        "tiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["small", "mid", "large"],
+          "properties": {
+            "small": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mid": {
+              "type": "string",
+              "minLength": 1
+            },
+            "large": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

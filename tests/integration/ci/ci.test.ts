@@ -57,3 +57,58 @@ describe('branch-policy', () => {
     if (code === 1) expect(r.err).toContain(head);
   });
 });
+
+describe('check-pr-commits protected suite', () => {
+  it('keeps the acceptance suite apart, one commit at a time', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    const a = commit(dir, 'feat(SPEC-007): x', {
+      'src/a.ts': 'a',
+      'tests/acceptance/SPEC-007/a.test.ts': 'a',
+    });
+    const b = commit(dir, 'test(SPEC-007): y', { 'tests/acceptance/SPEC-007/b.test.ts': 'b' });
+    const c = commit(dir, 'test(SPEC-007): z', { 'tests/acceptance/SPEC-003/c.test.ts': 'c' });
+    const script = 'scripts/ci/check-pr-commits.ts';
+    expect(run(dir, script, '--base', base, '--head', a).code).toBe(1);
+    expect(run(dir, script, '--base', a, '--head', b).code).toBe(0);
+    const bad = run(dir, script, '--base', b, '--head', c);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toContain('SPEC-003');
+  });
+
+  it('skips merge commits', () => {
+    const m = tempRepo();
+    commit(m, 'chore: root', { 'r.txt': 'r' });
+    git(m, 'checkout', '-q', '-b', 'side');
+    commit(m, 'test(SPEC-001): side', { 'tests/acceptance/SPEC-001/s.ts': 's' });
+    git(m, 'checkout', '-q', 'work');
+    const base = commit(m, 'feat: main', { 'm.txt': 'm' });
+    git(m, 'merge', '-q', '--no-ff', '--no-verify', '-m', 'Merge side', 'side');
+    const r = run(m, 'scripts/ci/check-pr-commits.ts', '--base', base, '--head', 'HEAD');
+    expect([r.code, r.err]).toEqual([0, '']);
+  });
+
+  it('skips only the protected-suite rule for target main', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    const mixed = commit(dir, 'feat(SPEC-007): x', {
+      'src/a.ts': 'a',
+      'tests/acceptance/SPEC-007/a.test.ts': 'a',
+    });
+    const wip = commit(dir, 'wip', { 'w.txt': 'w' });
+    const script = 'scripts/ci/check-pr-commits.ts';
+    const range = ['--base', base, '--head', mixed];
+    expect(run(dir, script, ...range).code).toBe(1);
+    expect(run(dir, script, ...range, '--target', 'develop').code).toBe(1);
+    expect(run(dir, script, ...range, '--target', 'main').code).toBe(0);
+    expect(run(dir, script, '--base', mixed, '--head', wip, '--target', 'main').code).toBe(1);
+  });
+
+  it('exits 2 for --target without a value', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    expect(
+      run(dir, 'scripts/ci/check-pr-commits.ts', '--base', base, '--head', base, '--target').code,
+    ).toBe(2);
+  });
+});

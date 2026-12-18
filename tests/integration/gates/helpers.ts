@@ -12,8 +12,9 @@ const configFiles = [
   '.gitignore',
   'AGENTS.md',
   'CLAUDE.md',
+  'models.yaml',
 ];
-const configDirs = ['scripts', 'src', 'docs/adr'];
+const configDirs = ['scripts', 'src', 'schemas', 'docs/adr'];
 
 export const goodSource = 'export const answer = 42;\n';
 export const goodTest = [

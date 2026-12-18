@@ -1,0 +1,147 @@
+// node scripts/factory.ts validate <file>...
+// node scripts/factory.ts check [<file>...]
+// node scripts/factory.ts models check [--file <path>]
+// node scripts/factory.ts models get <role> [--rail <rail>]
+// node scripts/factory.ts independence <implementer-result> <other-result>...
+
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { loadSchemas, validateText } from '../src/contracts/index.ts';
+import {
+  checkModelsText,
+  checkResultIndependence,
+  getModel,
+  type ModelResult,
+} from '../src/models/index.ts';
+import { checkSpec } from '../src/specs/index.ts';
+
+const schemaDir = fileURLToPath(new URL('../schemas/', import.meta.url));
+
+function readOrExit(file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (e) {
+    console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+    process.exit(2);
+  }
+}
+
+function flag(args: string[], name: string): string | null | undefined {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const v = args[at + 1];
+  return v === undefined ? null : v;
+}
+
+function modelsCommand(args: string[]): void {
+  const [sub, ...rest] = args;
+  const usage = 'usage: factory.ts models check [--file <path>] | get <role> [--rail <rail>]';
+  if (sub !== 'check' && sub !== 'get') {
+    console.error(usage);
+    process.exit(2);
+  }
+  const file = flag(rest, '--file');
+  const rail = flag(rest, '--rail');
+  if (file === null || rail === null) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const path = file ?? 'models.yaml';
+  const { doc, problems } = checkModelsText(loadSchemas(schemaDir), path, readOrExit(path));
+  if (sub === 'check') {
+    for (const line of problems) console.log(line);
+    process.exit(problems.length > 0 ? 1 : 0);
+  }
+  const role = rest.find(
+    (a, i) => !a.startsWith('--') && rest[i - 1] !== '--rail' && rest[i - 1] !== '--file',
+  );
+  if (!role) {
+    console.error(usage);
+    process.exit(2);
+  }
+  if (!doc) {
+    for (const line of problems) console.log(line);
+    process.exit(1);
+  }
+  const model = getModel(doc, role, rail);
+  if (model === null) {
+    console.error(`unknown role "${role}" or rail "${rail ?? doc.default_rail}"`);
+    process.exit(2);
+  }
+  console.log(model);
+  process.exit(0);
+}
+
+function independenceCommand(args: string[]): void {
+  if (args.length < 2) {
+    console.error('usage: factory.ts independence <implementer-result> <other-result>...');
+    process.exit(2);
+  }
+  const schemas = loadSchemas(schemaDir);
+  const load = (file: string): ModelResult => {
+    const text = readOrExit(file);
+    const found = validateText(schemas, file, text);
+    if (found.length > 0) {
+      for (const line of found) console.log(line);
+      process.exit(1);
+    }
+    return JSON.parse(text) as ModelResult;
+  };
+  const [first, ...others] = args as [string, ...string[]];
+  const implementer = load(first);
+  let problems = 0;
+  for (const file of others) {
+    for (const line of checkResultIndependence(implementer, load(file), file)) {
+      console.log(line);
+      problems++;
+    }
+  }
+  process.exit(problems > 0 ? 1 : 0);
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (command === 'models') modelsCommand(args);
+if (command === 'independence') independenceCommand(args);
+if (command !== 'validate' && command !== 'check') {
+  console.error(
+    'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ...',
+  );
+  process.exit(2);
+}
+let files = args;
+if (command === 'validate' && files.length === 0) {
+  console.error('usage: factory.ts validate <file>...');
+  process.exit(2);
+}
+if (command === 'check' && files.length === 0) {
+  const dir = 'docs/specs';
+  try {
+    files = readdirSync(dir)
+      .filter((f) => /^SPEC-.*\.md$/.test(f))
+      .sort()
+      .map((f) => `${dir}/${f}`);
+  } catch {
+    files = [];
+  }
+}
+const schemas = loadSchemas(schemaDir);
+const specSchema = schemas.get('spec.v1');
+let problems = 0;
+for (const file of files) {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (e) {
+    console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+    process.exit(2);
+  }
+  const found =
+    command === 'check' && specSchema
+      ? checkSpec(file, text, specSchema)
+      : validateText(schemas, file, text);
+  for (const line of found) {
+    console.log(line);
+    problems++;
+  }
+}
+process.exitCode = problems > 0 ? 1 : 0;

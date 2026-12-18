@@ -1,0 +1,14 @@
+{
+  "schema": "result.v1",
+  "spec": "SPEC-005",
+  "role": "implementer",
+  "model": "sonnet",
+  "tool": "claude-code",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "started_at": "2026-12-18T10:00:00Z",
+  "duration_ms": 120000,
+  "status": "READY",
+  "files": ["schemas/result.v1.json", "src/contracts/index.ts"],
+  "gates": [{ "name": "lint", "status": "pass" }, { "name": "unit", "status": "pass" }],
+  "deviations": []
+}

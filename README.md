@@ -70,7 +70,8 @@ Every pull request into `develop` or `main`, and every push to them, runs `.gith
 
 - `gate`: `npm ci` and `npm run gate:full`.
 - `commits` (pull requests only): `scripts/ci/check-pr-commits.ts` re-checks every commit of the pull
-  request with the commit hook rules, so `--no-verify` is not a way around them.
+  request with the commit hook rules, so `--no-verify` is not a way around them. It takes `--target <branch>` (the base branch of the pull
+  request); with `main`, a release pull request, only the protected-suite rule is skipped.
 - `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
 
 The protection of both branches lives in `.github/rulesets/develop.json` and `main.json`: no
@@ -83,3 +84,44 @@ workflow then runs `npm run release:plan`: the version comes from all commits si
 tag (breaking change: major, `feat`: minor, else patch; the first release is `v0.1.0`). It creates
 the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
 that already has a release tag creates nothing.
+
+## Contracts
+
+Everything an agent hands to the factory, and everything the factory hands to an agent or writes as
+state, has a versioned JSON Schema (2020-12) in `schemas/`:
+
+- `packet.v1.json`: the packet the factory hands to an agent.
+- `result.v1.json`: the result an agent hands back, with rules per role (implementer, validator,
+  reviewer, pr-reviewer).
+- `ledger-event.v1.json`: one event, one line of `docs/ledger/SPEC-NNN.jsonl`.
+
+Every document carries `"schema": "<name>.v1"`. Valid examples, one per schema and per result role,
+are in `schemas/examples/`. All rules live in the schemas, so any JSON Schema validator agrees.
+
+```
+npm run factory -- validate <file>...
+```
+
+`.json` files are one document, `.jsonl` files are checked line by line. Each problem is one line,
+`<file>[:<line>] <JSON pointer> <message>`. Exit 0 means all valid, 1 means problems (including
+malformed JSON or an unknown schema), 2 means a usage error or an unreadable file.
+
+## Specs
+
+A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by `schemas/spec.v1.json`) and eight sections in a fixed order, with 1 to 8 acceptance criteria written as Given, When, Then. Start from `docs/specs/TEMPLATE.md`; it is not a spec and keeps its `{{...}}` placeholders.
+
+`node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem and exits 0 (clean), 1 (problems) or 2 (usage, or a file that cannot be read). `gate:fast` runs it after `check:docs`.
+
+## Models
+
+`models.yaml` holds the model of every role (`planner`, `implementer`, `validator`, `reviewer`, `pr-reviewer`) for each rail, `claude` and `openai`, with optional `effort` and `fallbacks`. It also holds the `small`, `mid` and `large` tiers and the tier of each task. `schemas/models.v1.json` checks its shape and refuses unknown keys. `default_rail` picks the rail when none is given.
+
+Independence rule: in each rail, no model (primary or fallback) of the validator, reviewer or pr-reviewer is a model of the implementer. The same holds for the `model` of the results of one spec. An implementer result cannot list a path under `tests/acceptance/`, and in a pull request a commit that changes `tests/acceptance/` changes nothing else and only `tests/acceptance/<SPEC-NNN>/` for the `SPEC-NNN` in its subject scope (merge commits are skipped).
+
+```
+node scripts/factory.ts models check [--file <path>]
+node scripts/factory.ts models get <role> [--rail <rail>]
+node scripts/factory.ts independence <implementer-result> <other-result>...
+```
+
+`models check` (`npm run check:models`) reads `models.yaml` from the current directory when no file is given, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 is clean, 1 is problems, 2 is a usage error, an unreadable file, or an unknown role or rail.
