@@ -34,3 +34,35 @@ project:
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('names the missing or malformed factory.yaml prerequisite', () => {
+  const root = mkdtempSync(join(tmpdir(), 'factory-project-config-'));
+  const path = join(root, 'factory.yaml');
+  const github = 'github:\n  owner: o\n  repo: r\n  appId: 1\n';
+  const cases: [string, string][] = [
+    ['armed: true\nproject:\n  enabled: true\n', 'missing github configuration (github.owner'],
+    [`armed: true\n${github}project: 3\n`, 'project must be a mapping'],
+    [
+      `armed: true\n${github}project:\n  enabled: true\n  status: 3\n`,
+      'project.status must be a mapping',
+    ],
+    [
+      `armed: true\n${github}project:\n  enabled: true\n  related: 3\n`,
+      'project.related must be a mapping',
+    ],
+    [`armed: true\ngithub: 3\nproject:\n  enabled: true\n`, 'github must be a mapping'],
+  ];
+  try {
+    for (const [text, message] of cases) {
+      writeFileSync(path, text);
+      expect(() => projectConfig(root, 'SPEC-001'), message).toThrow(message);
+    }
+    writeFileSync(
+      path,
+      `armed: true\n${github}project:\n  enabled: true\n  related:\n    SPEC-001:\n      - 3\n`,
+    );
+    expect(() => projectConfig(root, 'SPEC-001')).toThrow('related issue entry must be a mapping');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

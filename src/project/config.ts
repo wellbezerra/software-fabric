@@ -14,9 +14,9 @@ const defaults: Record<LedgerState, string> = {
   merged: 'Done',
 };
 
-function object(value: unknown): Record<string, unknown> {
+function object(value: unknown, name = 'factory.yaml'): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new LedgerError('expected a factory.yaml mapping');
+    throw new LedgerError(`factory.yaml: ${name} must be a mapping`);
   return value as Record<string, unknown>;
 }
 
@@ -33,13 +33,13 @@ function load(root: string): Record<string, unknown> {
   } catch {
     throw new LedgerError('cannot load factory.yaml');
   }
-  return object(parsed);
+  return object(parsed, 'document');
 }
 
 export function projectEnabled(root: string): boolean {
   const project = load(root).project;
   if (project === undefined) return false;
-  const enabled = object(project).enabled;
+  const enabled = object(project, 'project').enabled;
   if (enabled !== undefined && typeof enabled !== 'boolean')
     throw new LedgerError('factory.yaml: project.enabled must be a boolean');
   return enabled === true;
@@ -53,7 +53,7 @@ interface Related {
 }
 
 function relatedEntry(value: unknown): Related {
-  const { kind, title, milestone, issue } = object(value);
+  const { kind, title, milestone, issue } = object(value, 'related issue entry');
   if (kind !== 'task' && kind !== 'decision' && kind !== 'epic')
     throw new LedgerError('factory.yaml: related issue kind must be task, decision or epic');
   if (
@@ -74,8 +74,12 @@ export function projectConfig(root: string, spec?: string) {
   if (!projectEnabled(root))
     throw new LedgerError('enable project sync with project.enabled: true');
   const doc = load(root);
-  const raw = object(doc.project);
-  const github = object(doc.github);
+  const raw = object(doc.project, 'project');
+  if (doc.github === undefined)
+    throw new LedgerError(
+      'factory.yaml: missing github configuration (github.owner, github.repo, github.appId)',
+    );
+  const github = object(doc.github, 'github');
   const owner = configText(github.owner, 'github.owner');
   const repo = configText(github.repo, 'github.repo');
   if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo))
@@ -84,11 +88,11 @@ export function projectConfig(root: string, spec?: string) {
   if (typeof appId !== 'number' || !Number.isSafeInteger(appId) || appId < 1)
     throw new LedgerError('factory.yaml: invalid github.appId');
   const status = { ...defaults };
-  for (const [state, option] of Object.entries(object(raw.status ?? {}))) {
+  for (const [state, option] of Object.entries(object(raw.status ?? {}, 'project.status'))) {
     if (!Object.hasOwn(defaults, state)) throw new LedgerError('unknown project.status state');
     status[state as LedgerState] = configText(option, 'project.status option');
   }
-  const related = spec ? (object(raw.related ?? {})[spec] ?? []) : [];
+  const related = spec ? (object(raw.related ?? {}, 'project.related')[spec] ?? []) : [];
   if (!Array.isArray(related)) throw new LedgerError('project.related spec entry must be a list');
   return {
     github: { owner, repo, appId },
