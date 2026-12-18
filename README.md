@@ -110,3 +110,17 @@ malformed JSON or an unknown schema), 2 means a usage error or an unreadable fil
 A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by `schemas/spec.v1.json`) and eight sections in a fixed order, with 1 to 8 acceptance criteria written as Given, When, Then. Start from `docs/specs/TEMPLATE.md`; it is not a spec and keeps its `{{...}}` placeholders.
 
 `node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem and exits 0 (clean), 1 (problems) or 2 (usage, or a file that cannot be read). `gate:fast` runs it after `check:docs`.
+
+## Models
+
+`models.yaml` holds the model of every role (`planner`, `implementer`, `validator`, `reviewer`, `pr-reviewer`) for each rail, `claude` and `openai`, with optional `effort` and `fallbacks`. It also holds the `small`, `mid` and `large` tiers and the tier of each task. `schemas/models.v1.json` checks its shape and refuses unknown keys. `default_rail` picks the rail when none is given.
+
+Independence rule: in each rail, no model (primary or fallback) of the validator, reviewer or pr-reviewer is a model of the implementer. The same holds for the `model` of the results of one spec. An implementer result cannot list a path under `tests/acceptance/`, and in a pull request a commit that changes `tests/acceptance/` changes nothing else and only `tests/acceptance/<SPEC-NNN>/` for the `SPEC-NNN` in its subject scope (merge commits are skipped).
+
+```
+node scripts/factory.ts models check [--file <path>]
+node scripts/factory.ts models get <role> [--rail <rail>]
+node scripts/factory.ts independence <implementer-result> <other-result>...
+```
+
+`models check` (`npm run check:models`) reads `models.yaml` from the current directory when no file is given, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 is clean, 1 is problems, 2 is a usage error, an unreadable file, or an unknown role or rail.
