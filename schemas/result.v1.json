@@ -78,6 +78,7 @@
           "verdict": { "enum": ["VALIDATED", "REJECTED"] },
           "criteria": {
             "type": "array",
+            "minItems": 1,
             "items": {
               "type": "object",
               "additionalProperties": false,

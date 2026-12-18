@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   formatProblem,
@@ -7,7 +8,7 @@ import {
   validateText,
 } from '../../../src/contracts/index.ts';
 
-const dir = new URL('../../../schemas/', import.meta.url).pathname;
+const dir = fileURLToPath(new URL('../../../schemas/', import.meta.url));
 const schemas = loadSchemas(dir);
 const example = (name: string) =>
   JSON.parse(readFileSync(`${dir}examples/${name}`, 'utf8')) as Record<string, unknown>;
@@ -47,6 +48,11 @@ describe('validateDocument', () => {
     expect(validateDocument(schemas, { ...base, verdict: 'VALIDATED' })).not.toEqual([]);
     const passing = (base.criteria as object[]).slice(0, 1);
     expect(validateDocument(schemas, { ...base, criteria: passing })).not.toEqual([]);
+  });
+
+  it('rejects a validator result without criteria', () => {
+    const base = example('result-validator.json');
+    expect(validateDocument(schemas, { ...base, criteria: [] })).not.toEqual([]);
   });
 
   it('rejects pr on a reviewer and a missing pr on a pr-reviewer', () => {

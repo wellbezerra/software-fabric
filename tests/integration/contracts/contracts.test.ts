@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = new URL('../../../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const examples = `${root}schemas/examples/`;
 const tmp = mkdtempSync(join(tmpdir(), 'sf-contracts-'));
 
@@ -161,6 +162,25 @@ describe('factory validate', () => {
         .map((l) => l.split(' ')[0]),
     );
     expect(prefixes).toEqual(new Set([`${file}:2`, `${file}:3`]));
+  });
+
+  it('works from a checkout path with a space', () => {
+    const copy = join(mkdtempSync(join(tmpdir(), 'sf space ')), 'repo');
+    for (const d of ['scripts', 'src', 'schemas'])
+      cpSync(join(root, d), join(copy, d), { recursive: true });
+    symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'), 'dir');
+    writeFileSync(join(copy, 'package.json'), '{"type":"module"}');
+    const r = spawnSync(
+      'node',
+      [
+        'scripts/factory.ts',
+        'validate',
+        'schemas/examples/packet.json',
+        'schemas/examples/ledger.jsonl',
+      ],
+      { cwd: copy, encoding: 'utf8' },
+    );
+    expect([r.status, r.stdout, r.stderr]).toEqual([0, '', '']);
   });
 
   it('handles usage errors and broken input', () => {
