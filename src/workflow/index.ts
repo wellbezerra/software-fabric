@@ -1,4 +1,5 @@
 import { join, matchesGlob } from 'node:path';
+import { approve, challenge } from '../approval/index.ts';
 import type { SchemaSet } from '../contracts/index.ts';
 import { acceptanceOnly, head } from '../ledger/git.ts';
 import { LedgerError, transition, verifyHistory } from '../ledger/index.ts';
@@ -17,7 +18,7 @@ import { createDraft } from './draft.ts';
 import { acceptance, protectedPath } from './paths.ts';
 import { armed, changedPaths, exists, readSpec, rejectSymlinks, specFiles } from './repository.ts';
 
-type Command = 'new' | 'status' | 'next' | 'submit';
+type Command = 'new' | 'status' | 'challenge' | 'approve' | 'next' | 'submit';
 type Failure = 'implementation' | 'test';
 
 interface Result extends ModelResult {
@@ -72,9 +73,16 @@ function requireIndependent(events: ReturnType<typeof snapshot>['events'], resul
   if (problems.length > 0) throw new LedgerError(problems.join('\n'));
 }
 
+function requireApprovedScope(events: ReturnType<typeof snapshot>['events'], digest: string) {
+  const approval = events.findLast((event) => event.to === 'approved');
+  if (!approval?.scope_sha256 || approval.scope_sha256 !== digest)
+    throw new LedgerError('current spec does not match the approved scope');
+}
+
 function next(root: string, schemas: SchemaSet, id: string, rail?: Rail) {
   const spec = readSpec(root, schemas, id);
   let { events, tip, last } = snapshot(root, id);
+  requireApprovedScope(events, spec.digest);
   const role = roleFor(last);
   const sha = head(root);
   if (role !== 'implementer' && last.sha !== sha) throw new LedgerError('assignment HEAD changed');
@@ -89,7 +97,11 @@ function next(root: string, schemas: SchemaSet, id: string, rail?: Rail) {
     return existing;
   }
   if (last.to === 'approved') {
-    transition(root, { spec: id, issue: spec.issue, prev: tip, to: 'implementing' });
+    transition(
+      root,
+      { spec: id, issue: spec.issue, prev: tip, to: 'implementing' },
+      (digest, history) => requireApprovedScope(history, digest),
+    );
     ({ tip, last } = snapshot(root, id));
     if (last.to !== 'implementing' || head(root) !== sha)
       throw new LedgerError('state or HEAD changed while issuing assignment');
@@ -121,6 +133,7 @@ function implementationChanges(root: string, base: string, result: Result, write
 function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure) {
   const spec = readSpec(root, schemas, id);
   const { events, last, tip } = snapshot(root, id);
+  requireApprovedScope(events, spec.digest);
   if (last.to === 'approved') throw new LedgerError('no active assignment');
   const role = roleFor(last);
   const packet = loadPacket(schemas, packetPath(root, id, tip));
@@ -167,14 +180,18 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
         : result.verdict === 'APPROVED'
           ? 'awaiting_merge'
           : 'implementing';
-  const event = transition(root, {
-    spec: id,
-    issue: spec.issue,
-    prev: tip,
-    to,
-    result,
-    ...(failure ? { failure } : {}),
-  });
+  const event = transition(
+    root,
+    {
+      spec: id,
+      issue: spec.issue,
+      prev: tip,
+      to,
+      result,
+      ...(failure ? { failure } : {}),
+    },
+    (digest, history) => requireApprovedScope(history, digest),
+  );
   return { data: status(root, id), exitCode: event.to === 'blocked' ? 1 : 0 };
 }
 
@@ -183,6 +200,18 @@ export function workflow(root: string, schemas: SchemaSet, command: Command, arg
   if (!id || !/^SPEC-\d{3}$/.test(id)) throw new LedgerError('expected SPEC-NNN', 2);
   if (command === 'status') {
     options(rest, []);
+    return { data: status(root, id), exitCode: 0 };
+  }
+  if (command === 'challenge' || command === 'approve') {
+    if (rest.length > 0) throw new LedgerError(`usage: factory ${command} SPEC-NNN`, 2);
+    if (command === 'challenge') {
+      const { last, tip } = snapshot(root, id);
+      if (last.to !== 'draft') throw new LedgerError('approval challenge requires a draft');
+      return { data: challenge(root, schemas, id, last.issue, tip), exitCode: 0 };
+    }
+    if (!armed(root)) throw new LedgerError('factory is disarmed');
+    snapshot(root, id);
+    approve(root, schemas, id);
     return { data: status(root, id), exitCode: 0 };
   }
   if (!armed(root)) throw new LedgerError('factory is disarmed');

@@ -44,14 +44,15 @@ function pathFor(spec: string): string {
   return `docs/ledger/${spec}.jsonl`;
 }
 
-function specFor(root: string, spec: string): Spec {
+function specFor(root: string, spec: string): Spec & { scopeSha256: string } {
   try {
     const dir = join(root, 'docs/specs');
     const files = readdirSync(dir).filter(
       (file) => file.startsWith(`${spec}-`) && file.endsWith('.md'),
     );
     if (files.length !== 1 || !files[0]) throw new Error('expected one spec');
-    const lines = readFileSync(join(dir, files[0]), 'utf8').split(/\r?\n/);
+    const bytes = readFileSync(join(dir, files[0]));
+    const lines = bytes.toString('utf8').split(/\r?\n/);
     const fm = parseFrontMatter(lines);
     if (!fm.ok) throw new Error('invalid front matter');
     const { data, end } = fm.value;
@@ -67,6 +68,7 @@ function specFor(root: string, spec: string): Spec {
     const deferred = Array.isArray(data.deferred_proofs) ? data.deferred_proofs : [];
     return {
       issue: data.issue,
+      scopeSha256: createHash('sha256').update(bytes).digest('hex'),
       criteria: criteria.map(({ n }) => `AC${n}`),
       deferred: new Set(deferred.flatMap((entry) => /^AC\d+\b/.exec(String(entry)) ?? [])),
     };
@@ -151,7 +153,7 @@ function buildEvent(
   path: string,
   request: TransitionRequest,
   events: LedgerEvent[],
-  spec: Spec,
+  spec: ReturnType<typeof specFor>,
 ): LedgerEvent {
   const { last, validation, round } = history(events);
   const from = last?.to ?? null;
@@ -239,11 +241,16 @@ function buildEvent(
     if (result.head_sha !== sha) throw new LedgerError('reviewed HEAD changed');
     event.sha = sha;
   }
+  if (to === 'approved') event.scope_sha256 = spec.scopeSha256;
   if (to === 'merged') event.sha = head(root);
   return event;
 }
 
-export function transition(root: string, request: TransitionRequest): LedgerEvent {
+export function transition(
+  root: string,
+  request: TransitionRequest,
+  check?: (scopeSha256: string, events: LedgerEvent[]) => void,
+): LedgerEvent {
   let armed: unknown;
   try {
     armed = parse(readFileSync(join(root, 'factory.yaml'), 'utf8'))?.armed;
@@ -253,8 +260,6 @@ export function transition(root: string, request: TransitionRequest): LedgerEven
   if (armed !== true) throw new LedgerError('factory is disarmed');
   const path = pathFor(request.spec);
   const file = join(root, path);
-  const spec = specFor(root, request.spec);
-  if (spec.issue !== request.issue) throw new LedgerError('wrong request issue');
   mkdirSync(dirname(file), { recursive: true });
   const lock = `${file}.lock`;
   try {
@@ -265,11 +270,14 @@ export function transition(root: string, request: TransitionRequest): LedgerEven
     throw error;
   }
   try {
+    const spec = specFor(root, request.spec);
+    if (spec.issue !== request.issue) throw new LedgerError('wrong request issue');
     const bytes = readLedger(file, true);
     const { tip, events } = bytes
       ? inspect(root, bytes, file, request.spec, spec)
       : { tip: null, events: [] };
     if (request.prev !== tip) throw new LedgerError('stale ledger tip');
+    check?.(spec.scopeSha256, events);
     const event = buildEvent(root, path, request, events, spec);
     if (!schema('ledger-event.v1')(event)) throw new LedgerError('invalid ledger event schema');
     const problem = evidenceProblem(event, events, spec, (base, candidate) =>
