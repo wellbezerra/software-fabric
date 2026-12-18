@@ -1,6 +1,9 @@
 // node scripts/factory.ts challenge SPEC-NNN
 // node scripts/factory.ts approve SPEC-NNN
 // node scripts/factory.ts sync SPEC-NNN
+// node scripts/factory.ts budget SPEC-NNN
+// node scripts/factory.ts raise-challenge SPEC-NNN --usd N
+// node scripts/factory.ts raise SPEC-NNN
 // node scripts/factory.ts run <role> SPEC-NNN --tool claude [--timeout-minutes N]
 // node scripts/factory.ts release prepare|finalize vX.Y.Z
 // node scripts/factory.ts ledger verify SPEC-NNN
@@ -12,6 +15,7 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { budgetCommand, raise, raiseChallenge } from '../src/budget/index.ts';
 import { loadSchemas, validateText } from '../src/contracts/index.ts';
 import { LedgerError, verify } from '../src/ledger/index.ts';
 import {
@@ -153,13 +157,30 @@ if (command === 'sync') {
   }
 } else if (command === 'run') {
   try {
-    const { data, exitCode, diagnostic } = await runCommand(
-      process.cwd(),
-      loadSchemas(schemaDir),
-      args,
-    );
+    const schemas = loadSchemas(schemaDir);
+    const { data, exitCode, diagnostic, blocked } = await runCommand(process.cwd(), schemas, args);
     if (diagnostic) console.error(diagnostic);
-    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode));
+    const syncExit = blocked
+      ? await syncAfterTransition(process.cwd(), schemas, args[1] ?? '', token)
+      : 0;
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode || syncExit));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 1);
+  }
+} else if (command === 'budget' || command === 'raise-challenge' || command === 'raise') {
+  try {
+    const root = process.cwd();
+    const schemas = loadSchemas(schemaDir);
+    const data =
+      command === 'budget'
+        ? budgetCommand(root, schemas, args)
+        : command === 'raise'
+          ? raise(root, schemas, args)
+          : raiseChallenge(root, schemas, args);
+    const syncExit =
+      command === 'raise' ? await syncAfterTransition(root, schemas, args[0] ?? '', token) : 0;
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(syncExit));
   } catch (error) {
     console.error((error as Error).message);
     process.exit(error instanceof LedgerError ? error.exitCode : 1);
@@ -211,7 +232,7 @@ else runContractCommand(command, args);
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | run <role> SPEC-NNN --tool claude | release prepare|finalize vX.Y.Z',
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool claude | release prepare|finalize vX.Y.Z',
     );
     process.exit(2);
   }

@@ -149,6 +149,36 @@ interface Result {
   criteria?: Criterion[];
 }
 
+function budgetEvent(
+  request: TransitionRequest,
+  last: LedgerEvent | undefined,
+  from: LedgerEvent['to'] | null,
+  budget: NonNullable<TransitionRequest['budget']>,
+): LedgerEvent {
+  const raise = budget.raise !== undefined;
+  if (!allowed(last, request.to, raise ? undefined : request.failure, raise))
+    throw new LedgerError('invalid transition');
+  return {
+    schema: 'ledger-event.v1',
+    ts: new Date().toISOString(),
+    spec: request.spec,
+    issue: request.issue,
+    from,
+    to: request.to,
+    role: 'planner',
+    model: 'factory',
+    tool: 'factory',
+    verdict: null,
+    notes: null,
+    prev: request.prev,
+    ...(last?.sha ? { sha: last.sha } : {}),
+    ...(raise ? {} : { failure: 'budget' as const }),
+    spend_usd: budget.spend,
+    ceiling_usd: budget.ceiling,
+    ...(raise ? { raise_usd: budget.raise } : {}),
+  };
+}
+
 function buildEvent(
   root: string,
   path: string,
@@ -160,6 +190,8 @@ function buildEvent(
   const from = last?.to ?? null;
   const failure = request.failure ?? (from === 'blocked' ? last?.failure : undefined);
   const to = request.to;
+  if (request.failure === 'budget' && !request.budget) throw new LedgerError('invalid transition');
+  if (request.budget) return budgetEvent(request, last, from, request.budget);
   if (!allowed(last, to, failure)) throw new LedgerError('invalid transition');
   if ((to === 'approved' || to === 'merged') && request.internal !== true) {
     throw new LedgerError('transition requires an internal input');

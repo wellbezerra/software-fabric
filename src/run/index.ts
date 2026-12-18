@@ -1,6 +1,8 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blockForBudget, budgetReport, exhausted, exhaustedMessage } from '../budget/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { checkPacket, loadPacket, makePacket, packetPath } from '../workflow/assignment.ts';
@@ -104,10 +106,11 @@ export async function runCommand(
 
   let packet: ReturnType<typeof loadPacket>;
   let tip: string;
+  let state: ReturnType<typeof snapshot>;
   try {
     if (!armed(root)) throw new LedgerError('factory is disarmed');
     const spec = readSpec(root, schemas, id);
-    const state = snapshot(root, id);
+    state = snapshot(root, id);
     tip = state.tip;
     requireApprovedScope(state.events, spec.digest);
     packet = loadPacket(schemas, packetPath(root, id, tip));
@@ -124,6 +127,9 @@ export async function runCommand(
   if (packet.rail !== 'claude')
     throw new LedgerError(`assignment rail is ${packet.rail}, not claude`);
 
+  const before = budgetReport(root, schemas, id, state.events);
+  if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
+
   const worktree = (() => {
     try {
       return prepareWorktree(root, id, packet.base_sha);
@@ -135,7 +141,10 @@ export async function runCommand(
   const runs = join(root, '.factory/runs', id);
   mkdirSync(runs, { recursive: true });
   const resultFile = join(root, packet.result_path);
-  const settingsFile = join(runs, `${tip}-${role}.settings.json`);
+  const startedAt = now();
+  const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const base = `${tip}-${stamp}-${randomBytes(2).toString('hex')}-${role}`;
+  const settingsFile = join(runs, `${base}.settings.json`);
   const helper =
     telemetry.endpoint === null
       ? null
@@ -145,7 +154,6 @@ export async function runCommand(
     `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,
   );
 
-  const startedAt = now();
   const outcome: LaunchOutcome = await launcher({
     command: 'claude',
     args: buildArgs(packet, buildPrompt(packet, resultFile), settingsFile),
@@ -196,10 +204,25 @@ export async function runCommand(
     result_exists: result.exists,
     result_valid: result.valid,
   };
-  const file = join(runs, `${tip}-${role}.json`);
+  const file = join(runs, `${base}.json`);
   writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(`${file}.tmp`, file);
+  try {
+    linkSync(`${file}.tmp`, file);
+  } finally {
+    rmSync(`${file}.tmp`, { force: true });
+  }
+  const after = budgetReport(root, schemas, id, state.events);
+  if (exhausted(after)) {
+    blockForBudget(root, id, state.last.issue, tip, after);
+    const note = `${exhaustedMessage(after)}; the spec is blocked until factory raise`;
+    return {
+      data: record,
+      exitCode: 1,
+      blocked: true,
+      diagnostic: failure === null ? note : `${id} ${role}: ${failure}\n${note}`,
+    };
+  }
   return failure === null
-    ? { data: record, exitCode: 0 }
-    : { data: record, exitCode: 1, diagnostic: `${id} ${role}: ${failure}` };
+    ? { data: record, exitCode: 0, blocked: false }
+    : { data: record, exitCode: 1, blocked: false, diagnostic: `${id} ${role}: ${failure}` };
 }

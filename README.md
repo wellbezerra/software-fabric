@@ -4,9 +4,6 @@ A software factory where AI agents take a spec from draft to a merged change, go
 instead of prompts: a deterministic `factory` CLI owns the spec state machine, agents only hand in
 schema-validated results, and the owner releases only the critical gates.
 
-Status: M0 (foundation). The plan lives in the owner's vault
-(`1-Projects/software-factory/2026-12-18-plano-software-factory-v2.md`).
-
 ## Rules and decisions
 
 All rules live in [`AGENTS.md`](AGENTS.md), the single source for every AI tool (`CLAUDE.md` only
@@ -58,9 +55,8 @@ Test layers and the time limit per case:
   (a `Co-authored-by:` trailer naming an AI tool, "Generated with" such a tool, or a line starting
   with the robot emoji). Human co-authors are fine.
 
-`git commit --no-verify` skips the hooks. The CI re-runs the same checks over every commit of a
-pull request with `node scripts/hooks/check-commit.ts --message <file> --files <path>...`, which
-prints the same lines and exits 1 on a problem.
+`git commit --no-verify` skips the hooks. The CI re-runs them over every commit of a pull request
+with `node scripts/hooks/check-commit.ts --message <file> --files <path>...` (same lines, exit 1).
 
 ## CI and releases
 
@@ -72,10 +68,9 @@ Every pull request into, and every push to, `develop` or `main` runs `.github/wo
   with `main`, a release pull request, only the protected-suite rule is skipped.
 - `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
 
-The protection of both branches lives in `.github/rulesets/develop.json` and `main.json`: no
-deletion, no force push, a pull request, and the checks above. `npm run protection:check` compares
-them with GitHub and exits 1 on any difference; `npm run protection:apply` creates or updates the
-live rulesets (owner credentials only).
+Both branches are protected by `.github/rulesets/develop.json` and `main.json`: no deletion, no
+force push, a pull request, and the checks above. `npm run protection:check` exits 1 when GitHub
+differs; `npm run protection:apply` updates the live rulesets (owner credentials only).
 
 To release, the owner opens a pull request from `develop` into `main` and merges it. The release
 workflow then runs `npm run release:plan`: the version comes from all commits since the last `vX.Y.Z`
@@ -105,31 +100,26 @@ release:
 `prepare` (idempotent): reads the develop head, takes the commits since the previous `vX.Y.Z` tag
 reachable from it, requires every `SPEC-NNN` in them to be merged in its verified ledger, and writes
 the batch manifest `.factory/releases/vX.Y.Z.json` (commits, specs with issues, sorted batch issues,
-sha256 digest; it is outside the PR body and byte-stable for the same develop head). It then creates or
-reuses the single open develop to main PR titled `Release vX.Y.Z` (body: the changelog) and reconciles
+sha256 digest; byte-stable for the same head). It then creates or reuses the single open develop to main PR titled `Release vX.Y.Z` (body: the changelog) and reconciles
 the owner assignee, the `release` and priority labels, the milestone and the Project #6 Workspace,
 Kind (`infra`), Status and Sprint. Last, every batch issue must be in the PR Development field
-(`closingIssuesReferences`); body references do not count. Each missing link is reported on its own
-line and prepare exits 1 so the orchestrator can link it in the UI.
+(`closingIssuesReferences`; body references do not count). Each missing link is reported on its own
+line and prepare exits 1.
 
 `finalize` refuses (exit 1, no tag, no label) while the PR is open, its base is not `main`, the manifest
 is stale (head moved or the recomputed batch differs), the owner has no approving review on the exact
 head, the PR was not merged by the owner, or Development links are missing. Otherwise it tags the
 merge commit `vX.Y.Z` and adds the label `vX.Y.Z` to exactly the manifest spec issues.
 
-Retry: finalize rereads the remote first. A tag already at the merge commit and labels already present
-are reused and not repeated; a tag at another commit refuses and is never moved; an issue outside the
-manifest already carrying the version label refuses. Re-running prepare reuses the open PR and the
-manifest, and only writes what differs.
+Retry: finalize rereads the remote and reuses a tag at the merge commit and present labels. A tag at
+another commit, or an issue outside the manifest carrying the version label, refuses. Re-running prepare
+reuses the open PR and manifest and writes only what differs.
 
-Evidence: the verified ledgers of the batch specs, the owner review on the exact head, the merge
-performed by the owner into `main`, and the Development field of the PR. Programmatic use:
-`prepareRelease`, `finalizeRelease` and `releaseCommand` in `src/release/command.ts`, with an injected
-`ReleaseAdapter` (`src/release/types.ts`) for offline tests.
+Code: `prepareRelease`, `finalizeRelease`, `releaseCommand` in `src/release/command.ts`, with an injected
+`ReleaseAdapter` (`src/release/types.ts`).
 
-Both commands print a JSON result: `prepare` gives `{version, pull, created, manifest, digest}` and
-`finalize` gives `{version, pull, tag, tagCreated, labeled}`, where `tag` is the commit SHA the tag points
-to (the tag name is `version`) and `labeled` lists only the issues labeled by that run.
+Results: `prepare` prints `{version, pull, created, manifest, digest}`; `finalize` prints
+`{version, pull, tag, tagCreated, labeled}` (`tag` is the commit SHA, `labeled` the issues labeled by that run).
 
 ## Contracts
 
@@ -142,21 +132,21 @@ state, has a versioned JSON Schema (2020-12) in `schemas/`:
 - `ledger-event.v1.json`: one event, one line of `docs/ledger/SPEC-NNN.jsonl`.
 
 Every document carries `"schema": "<name>.v1"`. Valid examples, one per schema and per result role,
-are in `schemas/examples/`. All rules live in the schemas, so any JSON Schema validator agrees.
+are in `schemas/examples/`.
 
 ```
 npm run factory -- validate <file>...
 ```
 
 `.json` files are one document, `.jsonl` files are checked line by line. Each problem is one line,
-`<file>[:<line>] <JSON pointer> <message>`. Exit 0 means all valid, 1 means problems (including
-malformed JSON or an unknown schema), 2 means a usage error or an unreadable file.
+`<file>[:<line>] <JSON pointer> <message>`. Exit 0 all valid, 1 problems (including malformed JSON
+or an unknown schema), 2 usage error or unreadable file.
 
 ## Specs
 
 A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by `schemas/spec.v1.json`) and eight sections in a fixed order, with 1 to 8 acceptance criteria written as Given, When, Then. Start from `docs/specs/TEMPLATE.md`; it is not a spec and keeps its `{{...}}` placeholders.
 
-`node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem and exits 0 (clean), 1 (problems) or 2 (usage, or a file that cannot be read). `gate:fast` runs it after `check:docs`.
+`node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem; exit 0 clean, 1 problems, 2 usage or unreadable file. `gate:fast` runs it after `check:docs`.
 
 ## Models
 
@@ -170,7 +160,7 @@ node scripts/factory.ts models get <role> [--rail <rail>]
 node scripts/factory.ts independence <implementer-result> <other-result>...
 ```
 
-`models check` (`npm run check:models`) reads `models.yaml` from the current directory when no file is given, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 is clean, 1 is problems, 2 is a usage error, an unreadable file, or an unknown role or rail.
+`models check` (`npm run check:models`) reads `./models.yaml` without a file, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 clean, 1 problems, 2 usage error, unreadable file, or unknown role or rail.
 
 ## Ledger verification
 
@@ -182,13 +172,11 @@ broken history links. The ledger tip has no external authentication.
 The factory starts disarmed with `armed: false` in `factory.yaml`. Only boolean
 `true` enables transitions. Verification works in either configuration.
 
-The factory captures the Git HEAD and exit code of the fast and full gates in a
-clean checkout. It records implementer deviations before validation begins, and
-every completed full gate records its round and evidence. A nonzero gate blocks
-progress. After a failed full run, an implementation defect returns to implementation
-for a corrected delivery. A test defect requires a corrected checkout and a fresh
-validator assignment. The next numbered round reruns the full gate. Review requires
-a first-run pass with complete validation evidence for the tested HEAD.
+The factory records the Git HEAD and exit code of the fast and full gates run in a
+clean checkout, and implementer deviations before validation. Every full gate records its
+round. A nonzero gate blocks progress. After a failed full run, an implementation defect
+returns to implementation; a test defect needs a corrected checkout and a fresh validator
+assignment. Review requires a first-run pass with complete evidence for the tested HEAD.
 
 ## Local workflow
 
@@ -210,16 +198,14 @@ node scripts/factory.ts submit SPEC-014
 # Repeat next and submit for validation and PR review as the ledger advances.
 ```
 
-The owner signs the exact challenge JSON bytes with Ed25519 outside the checkout,
-omitting the trailing line feed. The owner encodes the JSON bytes and signature
-separately as unpadded base64url and joins them with a period. The challenge
-expires after 15 minutes and includes the ledger tip, exact spec digest, and
-ordered protected paths.
+The owner signs the exact challenge JSON bytes (no trailing line feed) with Ed25519
+outside the checkout. Bytes and signature are unpadded base64url joined with a period.
+The challenge expires after 15 minutes and includes the ledger tip, exact spec digest,
+and ordered protected paths.
 
 The trusted factory process sets `FACTORY_OWNER_PUBLIC_KEY` to an absolute path
 to the owner's Ed25519 public key in PEM format outside the checkout. Keep the
-private key in the external signer and the public key configuration under trusted
-operator control. Supply the token only on stdin, with at most one terminal
+private key in the external signer. Supply the token only on stdin, with at most one terminal
 newline. The factory verifies the signature and scope under the ledger lock and
 records the spec digest on the approved event. Consuming the draft tip prevents
 a replay from appending another approval.
@@ -230,17 +216,16 @@ a digest still verify as ledger history, but cannot start or advance work. PR
 review approval moves the spec to `awaiting_merge`.
 
 `next` prints a `packet.v1` object and stores it at
-`.factory/packets/<id>/<tip>.json`. It uses the default rail from `models.yaml`
-when issuing a new assignment without `--rail`. A repeat at the same ledger tip
-and HEAD reuses the packet. Put the matching result at the packet's
+`.factory/packets/<id>/<tip>.json`, using the default rail from `models.yaml`
+without `--rail`. A repeat at the same tip and HEAD reuses the packet. Put the matching result at the packet's
 `result_path`, `.factory/results/<id>/<tip>.json`.
 
 `submit` checks the assignment and result before running `gate:fast` for
 implementation or `gate:full` for validation. A validation delivery can include
-separate commits confined to that spec's acceptance directory. The factory tests
+separate commits confined to that spec's acceptance directory; the factory tests
 the exact delivery SHA. A blocked outcome records the attempt and exits 1. Use
 `submit SPEC-NNN --failure implementation` or `--failure test` to classify a
-blocked validation. Recovering from a blocked state requires a separate action.
+blocked validation.
 
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to
 stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
@@ -250,28 +235,45 @@ required inputs.
 
 `node scripts/factory.ts run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]`
 runs the stored packet with `claude -p`. It needs an armed factory, an approved spec matching its
-digest, the current packet, the same role and a `claude` rail. It never writes the
-ledger or submits.
+digest, the current packet, the same role and a `claude` rail. It never submits; it writes the
+ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
   descends from it; clean but unrelated moves to it, dirty refuses.
-- Settings: `.factory/runs/SPEC-NNN/<tip>-<role>.settings.json` (`--settings`, `--model`, `--output-format json`,
+- Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
   holds packet data only; the result goes to `<repo>/<result_path>`.
 - Sandbox: the settings enable Claude Code's OS sandbox (`failIfUnavailable`, no network, no
   unsandboxed commands), so `node` and `npm` cannot bypass the denials. It needs bubblewrap and
   socat on Linux, or the run fails.
-- Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. The child gets `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+- Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. The child gets
+  `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
   `OTEL_RESOURCE_ATTRIBUTES` (`factory.spec|role|tool|model`). `scripts/otel-headers.ts`
   (`otelHeadersHelper`) prints the bearer from `LANGWATCH_INGEST_KEY_FILE` (default
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
   else `{}`. The key never appears in arguments, environment, records or output.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
-- Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
+- Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
   `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
 - Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`).
+
+## Cost ceiling
+
+A spec's `budget` is a USD number or `default`; `default` reads `factory.yaml` `budgets.<kind>.<risk>`,
+else the built-in factory 5, 10, 20 and product 3, 6, 12 (low, medium, high). The ceiling is that base
+plus the owner raises in the ledger. Spend is the sum of `cost_usd` in `.factory/runs/SPEC-NNN/`;
+a record without one counts 0 and is listed as unmeasured.
+
+- `factory budget SPEC-NNN` prints `base_usd`, `raises`, `raised_usd`, `ceiling_usd`, `spend_usd`,
+  `unmeasured_runs`, `unmeasured`, `remaining_usd`. It works disarmed.
+- `factory run` refuses at spend >= ceiling. When a session reaches it, the ledger gets `blocked` with
+  `failure: budget`, `spend_usd`, `ceiling_usd`, and the run exits 1.
+- `factory raise-challenge SPEC-NNN --usd N` prints `budget.v1` (spec, issue, tip, spend_usd, ceiling_usd,
+  raise_usd, nonce, expires). Sign it like approval; `factory raise SPEC-NNN` reads the token on stdin and
+  records one event with `raise_usd` back to the blocked-from state. Then `next` and `run` again.
+- Exit 0 done, 1 refusal, 2 usage. Types: `src/budget/types.ts`.
 
 ## Deliver a validated spec
 
@@ -291,10 +293,9 @@ full gate and independent approval at that head, plus GitHub Actions' successful
 `factory/merge-gate` at that SHA, requests a protected squash merge conditioned
 on the SHA, and records the verified merge in the ledger.
 
-If GitHub or the local ledger write is interrupted, retry the same command from
-the same validated checkout. The factory verifies the existing branch, PR,
-and merge state before making another write. A conflicting PR or changed head
-requires resolution before retrying. The commands return 0 on completion, 1 on
+If GitHub or the ledger write is interrupted, retry the same command from the same
+validated checkout; the factory verifies the branch, PR and merge state first. A
+conflicting PR or changed head needs resolution. The commands return 0 on completion, 1 on
 refusal and 2 for invalid usage.
 
 ## Synchronize Project #6
