@@ -60,3 +60,11 @@ export interface BudgetChallenge {
   /** Unix seconds; at most 15 minutes after signing. */
   expires: number;
 }
+
+/** One `factory.yaml` `prices.<model>` entry, in USD per million tokens. */
+export interface ModelPrice {
+  input_usd_per_mtok: number;
+  output_usd_per_mtok: number;
+  /** Optional price of cached input tokens; without it they are charged at the input price. */
+  cached_input_usd_per_mtok?: number;
+}

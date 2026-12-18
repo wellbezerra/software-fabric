@@ -33,3 +33,21 @@ export function prepareWorktree(root: string, id: string, base: string): string 
     throw new LedgerError(`cannot move worktree ${id} to the base`);
   return path;
 }
+
+/** The current HEAD commit of the worktree at `path`, or null when git fails. */
+export function headOf(path: string): string | null {
+  const head = git(path, ['rev-parse', 'HEAD']);
+  return head.status === 0 ? head.stdout.trim() : null;
+}
+
+/**
+ * Lists every path that changed in the worktree since `before` (a commit): committed, staged,
+ * unstaged and untracked, without gitignored files. Returns null when git fails.
+ */
+export function changedSince(path: string, before: string): string[] | null {
+  const tracked = git(path, ['diff', '--name-only', '--no-renames', '-z', before, '--']);
+  const untracked = git(path, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (tracked.status !== 0 || untracked.status !== 0) return null;
+  const names = `${tracked.stdout}${untracked.stdout}`.split('\0').filter((name) => name !== '');
+  return [...new Set(names)].sort();
+}

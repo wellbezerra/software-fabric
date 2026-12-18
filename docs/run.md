@@ -1,8 +1,9 @@
 # Run an assignment headless
 
-`node scripts/factory.ts run <implementer|validator|pr-reviewer> SPEC-NNN --tool claude [--timeout-minutes N]`
-runs the stored packet with `claude -p`. It needs an armed factory, an approved spec matching its
-digest, the current packet, the same role and a `claude` rail. It never submits; it writes the
+`node scripts/factory.ts run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N]`
+runs the stored packet with `claude -p` or `codex exec`. It needs an armed factory, an approved spec matching its
+digest, the current packet, the same role and a matching rail: `claude` for `--tool claude`, `openai` for
+`--tool codex`. A mismatch refuses before any session. It never submits; it writes the
 ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
@@ -22,6 +23,36 @@ ledger only to block on the cost ceiling.
   else `{}`. The key never appears in arguments, environment, records or output.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
-  `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
-- Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
-- Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`).
+  `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`,
+  `result_exists`, `result_valid`; `tool` is `claude` or `codex`.
+- Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage.
+- Write policy (both tools): after the session the factory lists the paths changed in the worktree since
+  the session started (HEAD captured before it): committed, staged, unstaged and untracked, not
+  gitignored. Any path matching no packet `writes` glob fails the run with exit 1; the record's
+  `write_violations` and the diagnostic list them. The Claude sandbox confines writes to the worktree,
+  not to the globs, and `git add` with force cannot be fully denied by prefix rules, so this check is
+  the enforcement.
+- Code: `runCommand(..., { launcher, exporter })` takes a `Launcher` and a `TraceExporter` (`src/run/types.ts`).
+
+## Codex (`--tool codex`)
+
+- Command: `codex exec -m <packet model> -s workspace-write -C .factory/worktrees/SPEC-NNN --json --ephemeral
+  --add-dir <dir of result_path> <prompt>`. Never `--dangerously-bypass-approvals-and-sandbox`,
+  `danger-full-access`, `--cloud` or `--remote`. The prompt is the same packet-only prompt. No settings file.
+- Usage: `session_id` is the `thread_id` of `thread.started`; tokens come from the last `turn.completed`
+  `usage` (`input_tokens` includes `cached_input_tokens`). No `turn.completed` fails the run
+  (`codex output has no turn.completed event`). Failure diagnostics are those of Claude with `codex`
+  in place of `claude`.
+- Prices: `factory.yaml` `prices.<model>` with `input_usd_per_mtok`, `output_usd_per_mtok` and optional
+  `cached_input_usd_per_mtok` (cached tokens use the input price without it).
+  `cost_usd = ((input - cached) * input + cached * cached_price + output * output) / 1e6`, rounded to six
+  decimals. A model without a price gets `cost_usd: null`, which SPEC-015 counts as unmeasured. A malformed
+  `prices` entry refuses the run before any session.
+- Telemetry: same condition as Claude (`LANGWATCH_OTEL_ENDPOINT` set). After the session and the record,
+  the factory process POSTs OTLP/HTTP JSON to `<endpoint>/v1/traces` with one span `factory.run` and
+  attributes `factory.spec|role|tool|model|input_tokens|cached_input_tokens|output_tokens|cost_usd|exit_status|outcome`
+  (null values omitted), header `Authorization: Bearer <key>`. The key is read by the factory from
+  `LANGWATCH_INGEST_KEY_FILE` (default `~/.config/langwatch/ingest-key`); the Codex child gets no
+  `LANGWATCH_*`, `OTEL_*` or token variables. A missing key file or collector failure adds a warning to
+  `RunOutcome.warnings` and stderr; the outcome and exit code do not change.
+- Budget: SPEC-015 refusal and the block after a crossing apply as for Claude.
