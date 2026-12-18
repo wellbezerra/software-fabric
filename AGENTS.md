@@ -41,6 +41,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                  |
 | R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                      |
 | R-21 | Commits and pull requests are in English and in the owner's name                                                    | judgment: pr-reviewer                |
+| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                    |
 
 ## Definition of Done
 
@@ -98,6 +99,7 @@ A spec is done only when all of these hold:
 
 - Every spec, task, epic and decision is an issue in Project #6 (Workspace `software-factory`).
 - Its Status follows every state change.
+- Every pull request is linked to the issue it resolves and is an item of Project #6 with the issue's fields. An implementation PR uses a closing keyword (`Closes #N`); a spec-text PR comes from a branch linked to the issue (`gh issue develop N`), so the issue stays open until the implementation merges.
 
 ## Commits and pull requests
 
