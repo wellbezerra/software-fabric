@@ -22,6 +22,8 @@ export default defineConfig({
           name: 'acceptance',
           include: ['tests/acceptance/**/*.test.ts'],
           testTimeout: 10000,
+          // Gate fixtures run whole gates in temp copies; too many at once starve each other.
+          maxWorkers: 3,
         },
       },
     ],
