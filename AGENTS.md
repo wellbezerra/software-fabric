@@ -32,7 +32,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-10 | Subagents use the simplest model that solves the task                                                               | check: `models.yaml`                    |
 | R-11 | Only the factory writes the ledger and checkpoints and consumes owner approval tokens                               | check: `src/ledger/index.ts`            |
 | R-12 | The owner approves a spec's scope before implementation                                                             | check: `src/approval/index.ts`          |
-| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                       |
+| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | check: `src/project/index.ts`           |
 | R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                       |
 | R-15 | Coverage never drops                                                                                                | planned: SPEC-022                       |
 | R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                   |
@@ -41,7 +41,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                     |
 | R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                         |
 | R-21 | Commits and pull requests are in English and in the owner's name                                                    | judgment: pr-reviewer                   |
-| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                       |
+| R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | check: `src/project/index.ts`           |
 | R-23 | The implementer never changes the acceptance suite                                                                  | check: `scripts/ci/check-pr-commits.ts` |
 | R-24 | The planner and the orchestrator never write final code                                                             | judgment: pr-reviewer                   |
 | R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | check: `src/ledger/state.ts`            |
