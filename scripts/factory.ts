@@ -16,6 +16,7 @@ import {
   type ModelResult,
 } from '../src/models/index.ts';
 import { checkSpec } from '../src/specs/index.ts';
+import { workflow } from '../src/workflow/index.ts';
 
 const schemaDir = fileURLToPath(new URL('../schemas/', import.meta.url));
 
@@ -117,49 +118,66 @@ function ledgerCommand(args: string[]): never {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'ledger') ledgerCommand(args);
-if (command === 'models') modelsCommand(args);
-if (command === 'independence') independenceCommand(args);
-if (command !== 'validate' && command !== 'check') {
-  console.error(
-    'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN',
-  );
-  process.exit(2);
-}
-let files = args;
-if (command === 'validate' && files.length === 0) {
-  console.error('usage: factory.ts validate <file>...');
-  process.exit(2);
-}
-if (command === 'check' && files.length === 0) {
-  const dir = 'docs/specs';
+if (command === 'new' || command === 'status' || command === 'next' || command === 'submit') {
   try {
-    files = readdirSync(dir)
-      .filter((f) => /^SPEC-.*\.md$/.test(f))
-      .sort()
-      .map((f) => `${dir}/${f}`);
-  } catch {
-    files = [];
+    const { data, exitCode } = workflow(process.cwd(), loadSchemas(schemaDir), command, args);
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 2);
   }
-}
-const schemas = loadSchemas(schemaDir);
-const specSchema = schemas.get('spec.v1');
-let problems = 0;
-for (const file of files) {
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch (e) {
-    console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+} else if (command === 'ledger') ledgerCommand(args);
+else if (command === 'models') modelsCommand(args);
+else if (command === 'independence') independenceCommand(args);
+else runContractCommand(command, args);
+
+function runContractCommand(command: string | undefined, args: string[]) {
+  if (command !== 'validate' && command !== 'check') {
+    console.error(
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | next ... | submit ...',
+    );
     process.exit(2);
   }
-  const found =
-    command === 'check' && specSchema
-      ? checkSpec(file, text, specSchema)
-      : validateText(schemas, file, text);
-  for (const line of found) {
-    console.log(line);
-    problems++;
+  let files = args;
+  if (command === 'validate' && files.length === 0) {
+    console.error('usage: factory.ts validate <file>...');
+    process.exit(2);
   }
+  if (command === 'check' && files.length === 0) {
+    const dir = 'docs/specs';
+    try {
+      files = readdirSync(dir)
+        .filter((f) => /^SPEC-.*\.md$/.test(f))
+        .sort()
+        .map((f) => `${dir}/${f}`);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        console.error(`${dir}: cannot read directory (${code})`);
+        process.exit(2);
+      }
+      files = [];
+    }
+  }
+  const schemas = loadSchemas(schemaDir);
+  const specSchema = schemas.get('spec.v1');
+  let problems = 0;
+  for (const file of files) {
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (e) {
+      console.error(`${file}: cannot read file (${(e as NodeJS.ErrnoException).code})`);
+      process.exit(2);
+    }
+    const found =
+      command === 'check' && specSchema
+        ? checkSpec(file, text, specSchema)
+        : validateText(schemas, file, text);
+    for (const line of found) {
+      console.log(line);
+      problems++;
+    }
+  }
+  process.exitCode = problems > 0 ? 1 : 0;
 }
-process.exitCode = problems > 0 ? 1 : 0;

@@ -143,3 +143,42 @@ progress. After a failed full run, an implementation defect returns to implement
 for a corrected delivery. A test defect requires a corrected checkout and a fresh
 validator assignment. The next numbered round reruns the full gate. Review requires
 a first-run pass with complete validation evidence for the tested HEAD.
+
+## Local workflow
+
+Use the factory CLI from a repository checkout. It starts disarmed. With
+`armed: true` in `factory.yaml`, `new` creates a draft and its ledger event,
+`next` issues an assignment, and `submit` processes its result. `status`
+verifies the ledger and reports its state, tip, latest validation round, and
+whether the factory is armed. It also works while disarmed.
+
+```sh
+node scripts/factory.ts new SPEC-014 local-example --title 'Local example' --milestone M2 --issue 42
+node scripts/factory.ts status SPEC-014
+# Edit the draft and obtain owner approval before requesting an assignment.
+node scripts/factory.ts next SPEC-014 --rail openai
+# Run the assigned role and save its result.v1 JSON at the packet's result_path.
+node scripts/factory.ts submit SPEC-014
+# Repeat next and submit for validation and PR review as the ledger advances.
+```
+
+The command line starts implementation only after approval is recorded. Review
+approval moves the spec to `awaiting_merge`. The commands through review leave
+approval and merge to the factory's separate inputs.
+
+`next` prints a `packet.v1` object and stores it at
+`.factory/packets/<id>/<tip>.json`. It uses the default rail from `models.yaml`
+when issuing a new assignment without `--rail`. A repeat at the same ledger tip
+and HEAD reuses the packet. Put the matching result at the packet's
+`result_path`, `.factory/results/<id>/<tip>.json`.
+
+`submit` checks the assignment and result before running `gate:fast` for
+implementation or `gate:full` for validation. A validation delivery can include
+separate commits confined to that spec's acceptance directory. The factory tests
+the exact delivery SHA. A blocked outcome records the attempt and exits 1. Use
+`submit SPEC-NNN --failure implementation` or `--failure test` to classify a
+blocked validation. Recovering from a blocked state requires a separate action.
+
+`new`, `status`, and `submit` print status JSON. Gate logs and diagnostics go to
+stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
+required inputs.
