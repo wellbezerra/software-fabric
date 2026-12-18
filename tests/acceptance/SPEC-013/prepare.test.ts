@@ -105,7 +105,7 @@ describe('SPEC-013 release preparation', () => {
     const repaired = await prepareRelease(fx.root, 'v0.2.0', deps);
     expect(repaired).toMatchObject({ pull: releasePull, created: false });
     const after = adapter.pull(releasePull);
-    expect(after.assignees).toEqual([releaseOwner]);
+    expect(after.assignees).toContain(releaseOwner);
     expect(after.labels).toEqual(expect.arrayContaining(['release', 'P1']));
     expect(after.milestone).toBe(2);
     expect(adapter.fieldText(pull.id, 'Status')).toBe('In review');

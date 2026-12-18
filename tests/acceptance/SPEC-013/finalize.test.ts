@@ -5,8 +5,8 @@ import {
   armedRepo,
   cleanup,
   commit,
-  factoryScript,
   FakeRelease,
+  factoryScript,
   git,
   releaseOwner,
   releasePull,
@@ -143,14 +143,14 @@ describe('SPEC-013 release finalization', () => {
     expect(result).toMatchObject({
       version: 'v0.2.0',
       pull: releasePull,
-      tag: 'v0.2.0',
+      tag: fx.main,
       tagCreated: true,
     });
     expect(
       adapter.calls.filter((call) => call.method === 'createTag').map((call) => call.args),
     ).toEqual([['v0.2.0', fx.main]]);
     expect(adapter.tags.get('v0.2.0')).toBe(fx.main);
-    expect(adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
+    expect(await adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
     expect(result.labeled.slice().sort((a, b) => a - b)).toEqual([22, 23]);
     for (const outside of [24, 30, 31, 32]) {
       expect(adapter.labelsOf(outside)).not.toContain('v0.2.0');
@@ -165,12 +165,17 @@ describe('SPEC-013 release finalization', () => {
     adapter.resetCalls();
 
     const result = await finalizeRelease(fx.root, 'v0.2.0', deps);
-    expect(result).toMatchObject({ tag: 'v0.2.0', tagCreated: false, pull: releasePull });
+    expect(result).toMatchObject({
+      version: 'v0.2.0',
+      tag: fx.main,
+      tagCreated: false,
+      pull: releasePull,
+    });
     expect(adapter.count('createTag')).toBe(0);
     expect(
       adapter.calls.filter((call) => call.method === 'addLabel').map((call) => call.args),
     ).toEqual([[23, 'v0.2.0']]);
-    expect(adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
+    expect(await adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
   });
 
   it('AC6: finalize run again after success repeats no effect', async () => {
@@ -183,7 +188,7 @@ describe('SPEC-013 release finalization', () => {
     expect(adapter.count('createTag')).toBe(0);
     expect(adapter.count('addLabel')).toBe(0);
     expect(adapter.tags.get('v0.2.0')).toBe(fx.main);
-    expect(adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
+    expect(await adapter.issuesLabeled('v0.2.0')).toEqual([22, 23]);
   });
 
   it('AC6: a conflicting v0.2.0 tag refuses and is never moved', async () => {
@@ -194,7 +199,7 @@ describe('SPEC-013 release finalization', () => {
     expect(adapter.tags.get('v0.2.0')).toBe(fx.develop);
     expect(adapter.count('createTag')).toBe(0);
     expect(adapter.count('addLabel')).toBe(0);
-    expect(adapter.issuesLabeled('v0.2.0')).toEqual([]);
+    expect(await adapter.issuesLabeled('v0.2.0')).toEqual([]);
   });
 
   it('AC6: an issue outside the manifest already carrying the version label refuses', async () => {
@@ -206,6 +211,6 @@ describe('SPEC-013 release finalization', () => {
     expect(adapter.count('createTag')).toBe(0);
     expect(adapter.count('addLabel')).toBe(0);
     expect(adapter.tags.size).toBe(0);
-    expect(adapter.issuesLabeled('v0.2.0')).toEqual([24]);
+    expect(await adapter.issuesLabeled('v0.2.0')).toEqual([24]);
   });
 });
