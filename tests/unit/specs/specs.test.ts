@@ -31,6 +31,22 @@ describe('parseFrontMatter', () => {
       value: { data: { a: 'x y', b: 3, c: 'q', d: [], e: [1, 'z'], f: ['p', 'q'] }, end: 10 },
     });
   });
+  it('parses plain decimals and keeps other dotted text as strings', () => {
+    const r = parseFrontMatter([
+      '---',
+      'a: 2.5',
+      'b: -0.25',
+      'c: 1.2.3',
+      'd: .5',
+      'e: 5.',
+      'f: 1e3',
+      '---',
+    ]);
+    expect(r).toMatchObject({
+      ok: true,
+      value: { data: { a: 2.5, b: -0.25, c: '1.2.3', d: '.5', e: '5.', f: '1e3' } },
+    });
+  });
   it('names the line of a nested map', () => {
     const r = parseFrontMatter(['---', 'budget:', '  usd: 5', '---']);
     expect(r).toMatchObject({ ok: false, problems: [{ line: 3 }] });

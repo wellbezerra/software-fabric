@@ -154,7 +154,7 @@ it('AC4 does not block while spend stays below the ceiling', async () => {
     launcher,
     env,
   });
-  expect(out.blocked).toBeUndefined();
+  expect(out.blocked).toBe(false);
   expect(fx.ledger()).toBe(before);
 });
 

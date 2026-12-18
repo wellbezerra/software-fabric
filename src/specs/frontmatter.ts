@@ -30,7 +30,7 @@ function scalar(raw: string): Scalar | null {
     }
   }
   if (/^[[\]{}]/.test(s) || s.startsWith("'") || /^[|>&*!#%@`]/.test(s)) return null;
-  if (/^-?\d+$/.test(s)) return Number(s);
+  if (/^-?\d+(?:\.\d+)?$/.test(s)) return Number(s);
   return s;
 }
 

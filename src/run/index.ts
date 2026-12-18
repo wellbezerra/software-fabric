@@ -223,6 +223,6 @@ export async function runCommand(
     };
   }
   return failure === null
-    ? { data: record, exitCode: 0 }
-    : { data: record, exitCode: 1, diagnostic: `${id} ${role}: ${failure}` };
+    ? { data: record, exitCode: 0, blocked: false }
+    : { data: record, exitCode: 1, blocked: false, diagnostic: `${id} ${role}: ${failure}` };
 }

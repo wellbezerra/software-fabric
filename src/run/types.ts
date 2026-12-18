@@ -97,5 +97,5 @@ export interface RunOutcome {
   exitCode: 0 | 1;
   diagnostic?: string;
   /** True when this run recorded a `blocked` ledger event because the cost ceiling was reached. */
-  blocked?: boolean;
+  blocked: boolean;
 }
