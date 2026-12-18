@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          plan="$(node scripts/release-plan.ts)"
+          version="$(node -p 'JSON.parse(process.argv[1]).version' "$plan")"
+          previous="$(node -p 'JSON.parse(process.argv[1]).previous ?? ""' "$plan")"
+          specs="$(node -p 'JSON.parse(process.argv[1]).specs.map((s) => "- " + s).join("\n")' "$plan")"
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "$version already exists; nothing to do"
+            exit 0
+          fi
+          {
+            echo "Specs in this release:"
+            if [ -n "$specs" ]; then echo "$specs"; else echo "- none named in commit subjects"; fi
+            if [ -n "$previous" ]; then
+              echo
+              echo "Full changelog: https://github.com/$REPO/compare/$previous...$version"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$version" --target "$SHA" --title "$version" --notes-file "$RUNNER_TEMP/notes.md"

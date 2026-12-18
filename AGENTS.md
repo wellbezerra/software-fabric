@@ -26,7 +26,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-04 | Rules live only in AGENTS.md; tool adapters hold none                                                               | check: `scripts/check-docs.ts`       |
 | R-05 | No commits on main or develop; files up to 20 KB; no secret files or secret text; no lint suppressions              | check: `scripts/hooks/pre-commit.ts` |
 | R-06 | Commit messages follow Conventional Commits and carry no AI attribution                                             | check: `scripts/hooks/commit-msg.ts` |
-| R-07 | Changes reach develop only by pull request with green CI; main only by a release pull request reviewed by the owner | planned: SPEC-004                    |
+| R-07 | Changes reach develop only by pull request with green CI; main only by a release pull request reviewed by the owner | check: `scripts/protection.ts`       |
 | R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | planned: SPEC-006                    |
 | R-09 | Validator and PR reviewer use a model different from the implementer                                                | planned: SPEC-007                    |
 | R-10 | Subagents use the simplest model that solves the task                                                               | planned: SPEC-007                    |
