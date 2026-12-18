@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/packet.v1.json",
+  "title": "Packet v1 (factory to agent)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "spec",
+    "issue",
+    "role",
+    "rail",
+    "model",
+    "base_sha",
+    "reads",
+    "writes",
+    "result_path"
+  ],
+  "properties": {
+    "schema": { "const": "packet.v1" },
+    "spec": { "type": "string", "pattern": "^SPEC-\\d{3}$" },
+    "issue": { "type": "integer", "minimum": 1 },
+    "role": {
+      "enum": ["planner", "implementer", "validator", "reviewer", "pr-reviewer"]
+    },
+    "rail": { "enum": ["claude", "openai"] },
+    "model": { "type": "string", "minLength": 1 },
+    "base_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "reads": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "writes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "result_path": { "type": "string", "minLength": 1 }
+  }
+}
