@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { SchemaSet } from '../contracts/index.ts';
@@ -135,14 +135,22 @@ export function savePacket(schemas: SchemaSet, path: string, packet: Packet, roo
     }
     const raw = JSON.stringify(packet);
     mkdirSync(results, { recursive: true });
-    writeFileSync(`${path}.sha256`, digest(raw), { flag: 'wx', mode: 0o600, flush: true });
+    if (exists(join(root, packet.result_path)))
+      throw new LedgerError('result exists before assignment');
+    const receipt = `${path}.sha256`;
+    if (exists(receipt)) throw new LedgerError('conflicting assignment receipt');
+    const draftPacket = join(lock, 'packet');
+    const draftReceipt = join(lock, 'receipt');
+    writeFileSync(draftPacket, `${raw}\n`, { flag: 'wx', mode: 0o600, flush: true });
+    writeFileSync(draftReceipt, digest(raw), { flag: 'wx', mode: 0o600, flush: true });
+    linkSync(draftReceipt, receipt);
     try {
-      writeFileSync(path, `${raw}\n`, { flag: 'wx', mode: 0o600, flush: true });
+      linkSync(draftPacket, path);
     } catch (error) {
-      rmSync(`${path}.sha256`);
+      rmSync(receipt);
       throw error;
     }
   } finally {
-    rmdirSync(lock);
+    rmSync(lock, { recursive: true, force: true });
   }
 }

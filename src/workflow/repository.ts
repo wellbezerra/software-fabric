@@ -76,22 +76,39 @@ export function armed(root: string): boolean {
 }
 
 export function git(root: string, args: string[]): string {
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const result = spawnSync('git', ['--no-replace-objects', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) throw new LedgerError(`git ${args[0]} failed`, 2);
   return result.stdout;
 }
 
 export function changedPaths(root: string, base: string, sha: string): string[] {
-  const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', base, sha], { cwd: root });
+  const ancestor = spawnSync(
+    'git',
+    ['--no-replace-objects', 'merge-base', '--is-ancestor', base, sha],
+    { cwd: root },
+  );
   if (ancestor.status !== 0)
     throw new LedgerError('implementation HEAD must descend from assignment base');
   const range = `${base}..${sha}`;
-  const finalPaths = git(root, ['diff', '--name-only', '--no-renames', '-z', base, sha, '--']);
+  const finalPaths = git(root, [
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '--ignore-submodules=none',
+    '-z',
+    base,
+    sha,
+    '--',
+  ]);
   const historyPaths = git(root, [
     'log',
     '--format=',
     '--name-only',
     '--no-renames',
+    '--ignore-submodules=none',
     '-m',
     '-z',
     range,
