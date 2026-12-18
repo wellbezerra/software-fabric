@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +24,8 @@ export const REPO_ROOT = resolve(HERE, '..', '..', '..');
 
 const CONFIG_FILES = ['package.json', 'tsconfig.json'];
 const LINT_CONFIG_FILES = ['biome.json', 'vitest.config.ts'];
+// Since SPEC-002, gate:fast also runs check:docs, which needs the rules files and its script.
+const DOCS_PATHS = ['AGENTS.md', 'CLAUDE.md', 'docs/adr', 'scripts', 'src/docs'];
 
 export const VALID_SRC = 'export const answer = 42;\n';
 
@@ -39,6 +49,9 @@ export function createFixture(files: Files): string {
     const modules = join(REPO_ROOT, 'node_modules');
     for (const name of [...CONFIG_FILES, ...LINT_CONFIG_FILES]) {
       copyFileSync(join(REPO_ROOT, name), join(dir, name));
+    }
+    for (const path of DOCS_PATHS) {
+      cpSync(join(REPO_ROOT, path), join(dir, path), { recursive: true });
     }
     symlinkSync(modules, join(dir, 'node_modules'), 'dir');
     const git = spawnSync('git', ['init', '-q'], { cwd: dir });

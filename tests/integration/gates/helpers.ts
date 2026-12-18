@@ -10,7 +10,10 @@ const configFiles = [
   'biome.json',
   'vitest.config.ts',
   '.gitignore',
+  'AGENTS.md',
+  'CLAUDE.md',
 ];
+const configDirs = ['scripts', 'src/docs', 'docs/adr'];
 
 export const goodSource = 'export const answer = 42;\n';
 export const goodTest = [
@@ -39,6 +42,9 @@ export function createFixture(extra: Record<string, string>): Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'gate-fixture-'));
   for (const file of configFiles) {
     cpSync(join(repoRoot, file), join(dir, file));
+  }
+  for (const subdir of configDirs) {
+    cpSync(join(repoRoot, subdir), join(dir, subdir), { recursive: true });
   }
   symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'), 'dir');
   spawnSync('git', ['init', '-q'], { cwd: dir });

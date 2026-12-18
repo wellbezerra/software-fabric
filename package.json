@@ -9,11 +9,12 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "format": "biome format --write .",
+    "check:docs": "node scripts/check-docs.ts",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:acceptance": "vitest run --project acceptance",
-    "gate:fast": "npm run lint && npm run typecheck && npm run test:unit",
+    "gate:fast": "npm run lint && npm run check:docs && npm run typecheck && npm run test:unit",
     "gate:full": "npm run gate:fast && npm run test:integration && npm run test:acceptance"
   },
   "devDependencies": {
