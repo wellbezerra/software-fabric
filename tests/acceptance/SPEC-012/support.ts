@@ -317,7 +317,7 @@ function git(cwd: string, ...args: string[]): string {
 // Builds a temporary repository holding the real SPEC-012 text, a factory.yaml with the given
 // armed flag and project block, and gate scripts for ledger transitions.
 export async function fixture(
-  options: { armed?: boolean; projectYaml?: string; fullExit?: number } = {},
+  options: { armed?: boolean; projectYaml?: string; fullExit?: number; github?: boolean } = {},
 ): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), 'factory-spec012-'));
   roots.push(root);
@@ -325,7 +325,14 @@ export async function fixture(
   const specText = await readFile(join(repoRoot, 'docs', 'specs', 'SPEC-012-project-sync.md'));
   await writeFile(join(root, 'docs', 'specs', 'SPEC-012-project-sync.md'), specText);
   const armed = options.armed ?? true;
-  const yaml = [`armed: ${armed}`, options.projectYaml ?? projectBlock()].join('\n');
+  const github = options.github ?? true;
+  const yaml = [
+    `armed: ${armed}`,
+    options.projectYaml ?? projectBlock(),
+    github ? githubBlock() : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
   await writeFile(join(root, 'factory.yaml'), `${yaml}\n`);
   await writeFile(
     join(root, 'package.json'),
@@ -340,6 +347,7 @@ export async function fixture(
   git(root, 'init', '-q');
   git(root, 'config', 'user.email', 'fixture@example.test');
   git(root, 'config', 'user.name', 'Fixture');
+  git(root, 'remote', 'add', 'origin', `https://github.com/${githubOwner}/${githubRepo}.git`);
   git(root, 'add', '.');
   git(root, 'commit', '-qm', 'test: initialize SPEC-012 fixture');
   const schemas = loadSchemas(join(repoRoot, 'schemas'));
@@ -366,6 +374,17 @@ export function projectBlock(extra = ''): string {
   return ['project:', '  enabled: true', '  sprint: Sprint 1', '  size: Small', extra]
     .filter(Boolean)
     .join('\n');
+}
+
+// The GitHub App settings the README requires for synchronization. The owner and repo match the
+// fake adapter's repository and the fixture's origin remote.
+export const githubOwner = 'factory-owner';
+export const githubRepo = 'factory-repo';
+
+export function githubBlock(): string {
+  return ['github:', `  owner: ${githubOwner}`, `  repo: ${githubRepo}`, '  appId: 123456'].join(
+    '\n',
+  );
 }
 
 export function ledgerPath(root: string): string {

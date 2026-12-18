@@ -7,6 +7,7 @@ import {
   defaultSpecIssue,
   FakeProject,
   fixture,
+  githubBlock,
   pullFor,
   reach,
   runCli,
@@ -369,9 +370,22 @@ describe('SPEC-012 Project 6 synchronization acceptance', () => {
     const f = await fixture({ projectYaml: projectWith('') });
     f.fake = new FakeProject();
     await reach(f.root, 'draft');
-    await writeFile(join(f.root, 'factory.yaml'), 'armed: true\nproject:\n  enabled: false\n');
+    await writeFile(
+      join(f.root, 'factory.yaml'),
+      `armed: true\nproject:\n  enabled: false\n${githubBlock()}\n`,
+    );
     const error = await attempt(syncProject(f.root, f.schemas, 'SPEC-012', f.fake, token));
     expect(error.message).toMatch(/project/i);
+    expect(writes(f.fake)).toEqual([]);
+    await f.cleanup();
+  });
+
+  it('AC6: refuses an armed factory whose factory.yaml has no github block and writes nothing', async () => {
+    const f = await fixture({ projectYaml: projectWith(''), github: false });
+    f.fake = new FakeProject();
+    await reach(f.root, 'draft');
+    const error = await attempt(syncProject(f.root, f.schemas, 'SPEC-012', f.fake, token));
+    expect(error.message).toMatch(/github/i);
     expect(writes(f.fake)).toEqual([]);
     await f.cleanup();
   });
