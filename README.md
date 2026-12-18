@@ -125,3 +125,21 @@ node scripts/factory.ts independence <implementer-result> <other-result>...
 ```
 
 `models check` (`npm run check:models`) reads `models.yaml` from the current directory when no file is given, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 is clean, 1 is problems, 2 is a usage error, an unreadable file, or an unknown role or rail.
+
+## Ledger verification
+
+Run `npm run --silent factory -- ledger verify SPEC-NNN` to verify a spec's ledger.
+Valid history exits silently with status 0. Invalid history reports the first invalid
+line and exits 1. Usage errors and unreadable input exit 2. The SHA-256 links detect
+broken history links. The ledger tip has no external authentication.
+
+The factory starts disarmed with `armed: false` in `factory.yaml`. Only boolean
+`true` enables transitions. Verification works in either configuration.
+
+The factory captures the Git HEAD and exit code of the fast and full gates in a
+clean checkout. It records implementer deviations before validation begins, and
+every completed full gate records its round and evidence. A nonzero gate blocks
+progress. After a failed full run, an implementation defect returns to implementation
+for a corrected delivery. A test defect requires a corrected checkout and a fresh
+validator assignment. The next numbered round reruns the full gate. Review requires
+a first-run pass with complete validation evidence for the tested HEAD.

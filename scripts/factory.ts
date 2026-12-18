@@ -1,3 +1,4 @@
+// node scripts/factory.ts ledger verify SPEC-NNN
 // node scripts/factory.ts validate <file>...
 // node scripts/factory.ts check [<file>...]
 // node scripts/factory.ts models check [--file <path>]
@@ -7,6 +8,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadSchemas, validateText } from '../src/contracts/index.ts';
+import { LedgerError, verify } from '../src/ledger/index.ts';
 import {
   checkModelsText,
   checkResultIndependence,
@@ -99,12 +101,28 @@ function independenceCommand(args: string[]): void {
   process.exit(problems > 0 ? 1 : 0);
 }
 
+function ledgerCommand(args: string[]): never {
+  const [sub, spec] = args;
+  if (sub !== 'verify' || !spec || !/^SPEC-\d{3}$/.test(spec) || args.length !== 2) {
+    console.error('usage: factory.ts ledger verify SPEC-NNN');
+    process.exit(2);
+  }
+  try {
+    verify(process.cwd(), spec);
+    process.exit(0);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 2);
+  }
+}
+
 const [command, ...args] = process.argv.slice(2);
+if (command === 'ledger') ledgerCommand(args);
 if (command === 'models') modelsCommand(args);
 if (command === 'independence') independenceCommand(args);
 if (command !== 'validate' && command !== 'check') {
   console.error(
-    'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ...',
+    'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN',
   );
   process.exit(2);
 }
