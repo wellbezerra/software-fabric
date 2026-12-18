@@ -40,7 +40,14 @@ describe('diffRuleset', () => {
     const live = structuredClone(want);
     live.rules = live.rules.map((x) =>
       x.type === 'required_status_checks'
-        ? { ...x, parameters: { required_status_checks: [{ context: 'gate' }] } }
+        ? {
+            ...x,
+            parameters: {
+              ...x.parameters,
+              required_status_checks:
+                x.parameters?.required_status_checks?.filter((c) => c.context !== 'commits') ?? [],
+            },
+          }
         : x,
     );
     const out = diffRuleset(want, live);

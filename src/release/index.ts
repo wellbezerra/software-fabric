@@ -27,13 +27,9 @@ export function latestTag(tags: readonly string[]): string | null {
   let bestV: [number, number, number] = [-1, -1, -1];
   for (const tag of tags) {
     const v = parseTag(tag);
-    if (!v) continue;
-    if (v[0] - bestV[0] || v[1] - bestV[1] || v[2] - bestV[2]) {
-      const d = v[0] - bestV[0] || v[1] - bestV[1] || v[2] - bestV[2];
-      if (d > 0) {
-        best = tag;
-        bestV = v;
-      }
+    if (v && (v[0] - bestV[0] || v[1] - bestV[1] || v[2] - bestV[2]) > 0) {
+      best = tag;
+      bestV = v;
     }
   }
   return best;

@@ -81,5 +81,5 @@ live rulesets (only the owner's GitHub credentials can).
 To release, the owner opens a pull request from `develop` into `main` and merges it. The release
 workflow then runs `npm run release:plan`: the version comes from all commits since the last `vX.Y.Z`
 tag (breaking change: major, `feat`: minor, else patch; the first release is `v0.1.0`). It creates
-the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on the same
-version creates nothing.
+the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
+that already has a release tag creates nothing.

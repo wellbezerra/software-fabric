@@ -31,6 +31,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          tagged="$(git tag --points-at "$SHA" --list 'v*.*.*')"
+          if [ -n "$tagged" ]; then
+            echo "$SHA is already released as $tagged; nothing to do"
+            exit 0
+          fi
           plan="$(node scripts/release-plan.ts)"
           version="$(node -p 'JSON.parse(process.argv[1]).version' "$plan")"
           previous="$(node -p 'JSON.parse(process.argv[1]).previous ?? ""' "$plan")"
