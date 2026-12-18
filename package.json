@@ -12,6 +12,7 @@
     "format": "biome format --write .",
     "check:docs": "node scripts/check-docs.ts",
     "check:specs": "node scripts/factory.ts check",
+    "check:models": "node scripts/factory.ts models check",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
@@ -19,7 +20,7 @@
     "release:plan": "node scripts/release-plan.ts",
     "protection:check": "node scripts/protection.ts check",
     "protection:apply": "node scripts/protection.ts apply",
-    "gate:fast": "npm run lint && npm run check:docs && npm run check:specs && npm run typecheck && npm run test:unit",
+    "gate:fast": "npm run lint && npm run check:docs && npm run check:specs && npm run check:models && npm run typecheck && npm run test:unit",
     "gate:full": "npm run gate:fast && npm run test:integration && npm run test:acceptance",
     "factory": "node scripts/factory.ts"
   },
@@ -31,6 +32,7 @@
   },
   "dependencies": {
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
   }
 }

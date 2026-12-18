@@ -12,6 +12,7 @@ const configFiles = [
   '.gitignore',
   'AGENTS.md',
   'CLAUDE.md',
+  'models.yaml',
 ];
 const configDirs = ['scripts', 'src', 'schemas', 'docs/adr'];
 

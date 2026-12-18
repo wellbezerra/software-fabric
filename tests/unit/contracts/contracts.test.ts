@@ -17,6 +17,7 @@ describe('loadSchemas', () => {
   it('loads the v1 schemas', () => {
     expect([...schemas.keys()].sort()).toEqual([
       'ledger-event.v1',
+      'models.v1',
       'packet.v1',
       'result.v1',
       'spec.v1',
