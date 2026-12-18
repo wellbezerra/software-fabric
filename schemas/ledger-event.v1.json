@@ -90,6 +90,8 @@
         }
       ]
     },
+    "pr": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "merge_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "scope_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
@@ -158,6 +160,14 @@
     "gate": ["exit_code", "sha"]
   },
   "allOf": [
+    {
+      "if": { "required": ["pr"] },
+      "then": { "properties": { "to": { "enum": ["awaiting_merge", "merged"] } } }
+    },
+    {
+      "if": { "required": ["merge_sha"] },
+      "then": { "required": ["pr"], "properties": { "to": { "const": "merged" } } }
+    },
     {
       "if": { "required": ["scope_sha256"] },
       "then": { "properties": { "to": { "const": "approved" } } }

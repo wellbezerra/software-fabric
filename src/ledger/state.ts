@@ -36,6 +36,8 @@ export interface LedgerEvent {
   round?: number;
   failure?: Failure;
   validatorAssignment?: string;
+  pr?: number;
+  merge_sha?: string;
 }
 
 export interface TransitionRequest {
@@ -48,6 +50,7 @@ export interface TransitionRequest {
   failure?: Failure;
   internal?: boolean;
   validatorAssignment?: string;
+  delivery?: { pr: number; sha: string; mergeSha: string };
 }
 
 export interface Spec {
@@ -155,6 +158,11 @@ export function evidenceProblem(
   if ((event.from === 'reviewing' || event.to === 'merged') && event.sha !== full?.sha) {
     return 'review and merge require the validated HEAD';
   }
+  if (
+    event.to === 'merged' &&
+    (event.pr !== last?.pr || (event.pr !== undefined && !event.merge_sha))
+  )
+    return 'merge evidence does not match the reviewed pull request';
   if (event.to === 'awaiting_merge' && event.verdict !== 'APPROVED')
     return 'review approval required';
   if (

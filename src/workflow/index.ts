@@ -41,7 +41,7 @@ function options(args: string[], allowed: string[]): Map<string, string> {
   return values;
 }
 
-function snapshot(root: string, id: string) {
+export function snapshot(root: string, id: string) {
   rejectSymlinks(join(root, 'docs/ledger', `${id}.jsonl`));
   rejectSymlinks(join(root, 'docs/specs'));
   for (const file of specFiles(root, id)) rejectSymlinks(join(root, file));
@@ -73,7 +73,10 @@ function requireIndependent(events: ReturnType<typeof snapshot>['events'], resul
   if (problems.length > 0) throw new LedgerError(problems.join('\n'));
 }
 
-function requireApprovedScope(events: ReturnType<typeof snapshot>['events'], digest: string) {
+export function requireApprovedScope(
+  events: ReturnType<typeof snapshot>['events'],
+  digest: string,
+) {
   const approval = events.findLast((event) => event.to === 'approved');
   if (!approval?.scope_sha256 || approval.scope_sha256 !== digest)
     throw new LedgerError('current spec does not match the approved scope');
