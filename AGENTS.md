@@ -30,7 +30,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-08 | A spec has one objective, at most 8 acceptance criteria, at most 8 KB and valid front matter                        | check: `schemas/spec.v1.json`           |
 | R-09 | Validator and PR reviewer use a model different from the implementer                                                | check: `schemas/models.v1.json`         |
 | R-10 | Subagents use the simplest model that solves the task                                                               | check: `models.yaml`                    |
-| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | planned: SPEC-008                       |
+| R-11 | Only the factory writes the ledger, checkpoints and tokens                                                          | check: `src/ledger/index.ts`            |
 | R-12 | The owner approves a spec's scope before implementation                                                             | planned: SPEC-010                       |
 | R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-012                       |
 | R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                       |
@@ -44,7 +44,9 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-22 | Every pull request is linked to the issue it resolves and is an item of GitHub Project #6                           | planned: SPEC-012                       |
 | R-23 | The implementer never changes the acceptance suite                                                                  | check: `scripts/ci/check-pr-commits.ts` |
 | R-24 | The planner and the orchestrator never write final code                                                             | judgment: pr-reviewer                   |
-| R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | planned: SPEC-008                       |
+| R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | check: `src/ledger/state.ts`            |
+
+Checkpoint and token enforcement remains pending in SPEC-019 and SPEC-010 respectively.
 
 ## Definition of Done
 
