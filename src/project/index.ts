@@ -117,7 +117,7 @@ function sameRepository(pull: ProjectPull, config: Config) {
 function checksPulls(
   pulls: ProjectPull[],
   config: Config,
-  implementationBranch: string,
+  prefix: string,
   linkedBranches: string[],
   issue: number,
 ) {
@@ -126,11 +126,12 @@ function checksPulls(
   for (const pull of pulls) {
     if (!sameRepository(pull, config) || pull.base !== 'develop') continue;
     const linked = linkedBranches.includes(pull.head);
-    if (pull.head !== implementationBranch && !linked) continue;
+    const implementationHead = pull.head.startsWith(prefix);
+    if (!implementationHead && !linked) continue;
     const closing = /\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+(?:[\w.-]+\/[\w.-]+)?#\d+\b/gi;
     const references = [...pull.body.matchAll(closing)].map(([match]) => match);
     if (
-      pull.head === implementationBranch &&
+      !linked &&
       references.length === 1 &&
       new RegExp(`^Closes\\s+#${issue}$`, 'i').test(references[0] ?? '')
     ) {
@@ -138,10 +139,9 @@ function checksPulls(
     } else if (linked && references.length === 0) {
       specText.push(pull);
     } else {
-      const prerequisite =
-        pull.head === implementationBranch
-          ? `requires Closes #${issue} for an implementation PR`
-          : `requires an issue-linked development branch without a closing keyword for #${issue}`;
+      const prerequisite = !linked
+        ? `requires Closes #${issue} for an implementation PR`
+        : `requires an issue-linked development branch without a closing keyword for #${issue}`;
       throw new LedgerError(`PR #${pull.number} ${prerequisite}`);
     }
   }
@@ -228,18 +228,12 @@ export async function syncProject(
     identities.add(identity);
     planned.push({ existing, milestone, title: entry.title, values });
   }
-  const implementation = `spec/${spec.path.replace(/^.*\/SPEC-/, '').replace(/\.md$/, '')}`;
+  const prefix = `spec/${id.slice(5)}-`;
   const branches = await adapter.linkedBranches(issue.number);
-  const pulls = checksPulls(
-    await adapter.pulls('develop', [implementation, ...branches]),
-    config,
-    implementation,
-    branches,
-    issue.number,
-  );
+  const pulls = checksPulls(await adapter.pulls('develop'), config, prefix, branches, issue.number);
   if (
     state.pr !== undefined &&
-    !pulls.some((pull) => pull.number === state.pr && pull.head === implementation)
+    !pulls.some((pull) => pull.number === state.pr && pull.head.startsWith(prefix))
   )
     throw new LedgerError(`cannot verify ledger-bound implementation PR #${state.pr}`);
   for (const pull of pulls) itemFor(project, pull.id);

@@ -277,3 +277,28 @@ test('sync CLI exits 2 for bad usage and 1 for refusal without leaking the token
   expect(refused.stderr).toContain('disarmed');
   expect(refused.stdout + refused.stderr).not.toContain('secret-token-value');
 });
+
+test('discovers the implementation PR on any spec branch and refuses ambiguity', async () => {
+  const { root, adapter, pulls } = fixture();
+  const first = pulls[0];
+  if (!first) throw new Error('fixture pull missing');
+  first.head = 'spec/123-sync-core';
+  adapter.linkedBranches = async () => ['spec/123-sync'];
+  pulls.push({ ...first, number: 12, id: 'text', head: 'spec/123-sync', body: 'Spec text' });
+  await expect(syncProject(root, schemas, 'SPEC-123', adapter)).resolves.toMatchObject({
+    pullRequests: [10, 12],
+  });
+  pulls.push({ ...first, number: 13, id: 'other', head: 'spec/123-other' });
+  await expect(syncProject(root, schemas, 'SPEC-123', adapter)).rejects.toThrow('ambiguous');
+  pulls.pop();
+  const text = pulls[1];
+  if (text) text.body = 'Closes #9';
+  await expect(syncProject(root, schemas, 'SPEC-123', adapter)).rejects.toThrow(
+    'without a closing keyword',
+  );
+  if (text) text.body = 'Spec text';
+  first.body = 'No link';
+  await expect(syncProject(root, schemas, 'SPEC-123', adapter)).rejects.toThrow(
+    'requires Closes #9',
+  );
+});
