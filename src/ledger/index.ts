@@ -141,6 +141,7 @@ interface Result {
   model: string;
   tool: string;
   head_sha: string;
+  pr?: number;
   status?: string;
   verdict?: string;
   notes?: string;
@@ -240,9 +241,17 @@ function buildEvent(
     const sha = head(root);
     if (result.head_sha !== sha) throw new LedgerError('reviewed HEAD changed');
     event.sha = sha;
+    if (to === 'awaiting_merge' && result.pr !== undefined) event.pr = result.pr;
   }
   if (to === 'approved') event.scope_sha256 = spec.scopeSha256;
-  if (to === 'merged') event.sha = head(root);
+  if (to === 'merged') {
+    const delivery = request.delivery;
+    if (!delivery || delivery.pr !== last?.pr || delivery.sha !== head(root))
+      throw new LedgerError('verified remote delivery evidence is required');
+    event.sha = delivery.sha;
+    event.pr = delivery.pr;
+    event.merge_sha = delivery.mergeSha;
+  }
   return event;
 }
 

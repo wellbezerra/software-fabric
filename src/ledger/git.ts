@@ -68,7 +68,9 @@ export function clean(root: string, ledger: string): void {
 export function runGate(root: string, ledger: string, gate: string, sha: string): number {
   clean(root, ledger);
   if (head(root) !== sha) throw new Error('HEAD changed before gate');
-  const result = spawnSync('npm', ['run', gate], { cwd: root, stdio: ['inherit', 2, 2] });
+  const env = { ...process.env };
+  delete env.GITHUB_APP_TOKEN;
+  const result = spawnSync('npm', ['run', gate], { cwd: root, env, stdio: ['inherit', 2, 2] });
   if (result.status === null || result.error) throw new Error('missing gate exit code');
   if (head(root) !== sha) throw new Error('HEAD changed during gate');
   clean(root, ledger);

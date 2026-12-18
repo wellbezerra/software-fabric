@@ -18,6 +18,7 @@ import {
   type ModelResult,
 } from '../src/models/index.ts';
 import { checkSpec } from '../src/specs/index.ts';
+import { deliveryCommand } from '../src/workflow/delivery.ts';
 import { workflow } from '../src/workflow/index.ts';
 
 const schemaDir = fileURLToPath(new URL('../schemas/', import.meta.url));
@@ -120,7 +121,24 @@ function ledgerCommand(args: string[]): never {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (
+if (command === 'publish' || command === 'merge') {
+  const token = process.env.GITHUB_APP_TOKEN;
+  delete process.env.GITHUB_APP_TOKEN;
+  try {
+    const { data, exitCode } = await deliveryCommand(
+      process.cwd(),
+      loadSchemas(schemaDir),
+      command,
+      args,
+      undefined,
+      token,
+    );
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(exitCode));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 1);
+  }
+} else if (
   command === 'new' ||
   command === 'status' ||
   command === 'challenge' ||
@@ -143,7 +161,7 @@ else runContractCommand(command, args);
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ...',
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN',
     );
     process.exit(2);
   }
