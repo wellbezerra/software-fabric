@@ -1,6 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blockForBudget, budgetReport, exhausted, exhaustedMessage } from '../budget/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { checkPacket, loadPacket, makePacket, packetPath } from '../workflow/assignment.ts';
@@ -104,10 +105,11 @@ export async function runCommand(
 
   let packet: ReturnType<typeof loadPacket>;
   let tip: string;
+  let state: ReturnType<typeof snapshot>;
   try {
     if (!armed(root)) throw new LedgerError('factory is disarmed');
     const spec = readSpec(root, schemas, id);
-    const state = snapshot(root, id);
+    state = snapshot(root, id);
     tip = state.tip;
     requireApprovedScope(state.events, spec.digest);
     packet = loadPacket(schemas, packetPath(root, id, tip));
@@ -123,6 +125,9 @@ export async function runCommand(
     throw new LedgerError(`role ${role} does not match the assigned role ${packet.role}`);
   if (packet.rail !== 'claude')
     throw new LedgerError(`assignment rail is ${packet.rail}, not claude`);
+
+  const before = budgetReport(root, schemas, id, state.events);
+  if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
 
   const worktree = (() => {
     try {
@@ -199,6 +204,17 @@ export async function runCommand(
   const file = join(runs, `${tip}-${role}.json`);
   writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);
+  const after = budgetReport(root, schemas, id, state.events);
+  if (exhausted(after)) {
+    blockForBudget(root, id, state.last.issue, tip, after);
+    const note = `${exhaustedMessage(after)}; the spec is blocked until factory raise`;
+    return {
+      data: record,
+      exitCode: 1,
+      blocked: true,
+      diagnostic: failure === null ? note : `${id} ${role}: ${failure}\n${note}`,
+    };
+  }
   return failure === null
     ? { data: record, exitCode: 0 }
     : { data: record, exitCode: 1, diagnostic: `${id} ${role}: ${failure}` };
