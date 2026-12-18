@@ -63,3 +63,23 @@ repository). The hooks need only `git` and `node`.
 `git commit --no-verify` skips the hooks. The CI re-runs the same checks over every commit of a
 pull request with `node scripts/hooks/check-commit.ts --message <file> --files <path>...`, which
 prints the same problem lines and exits 1 on any problem.
+
+## CI and releases
+
+Every pull request into `develop` or `main`, and every push to them, runs `.github/workflows/ci.yml`:
+
+- `gate`: `npm ci` and `npm run gate:full`.
+- `commits` (pull requests only): `scripts/ci/check-pr-commits.ts` re-checks every commit of the pull
+  request with the commit hook rules, so `--no-verify` is not a way around them.
+- `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
+
+The protection of both branches lives in `.github/rulesets/develop.json` and `main.json`: no
+deletion, no force push, a pull request, and the checks above. `npm run protection:check` compares
+them with GitHub and exits 1 on any difference; `npm run protection:apply` creates or updates the
+live rulesets (only the owner's GitHub credentials can).
+
+To release, the owner opens a pull request from `develop` into `main` and merges it. The release
+workflow then runs `npm run release:plan`: the version comes from all commits since the last `vX.Y.Z`
+tag (breaking change: major, `feat`: minor, else patch; the first release is `v0.1.0`). It creates
+the tag and the GitHub Release with the `SPEC-NNN` list and the compare link. A re-run on a commit
+that already has a release tag creates nothing.
