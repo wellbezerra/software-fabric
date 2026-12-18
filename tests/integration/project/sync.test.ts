@@ -302,3 +302,41 @@ test('discovers the implementation PR on any spec branch and refuses ambiguity',
     'requires Closes #9',
   );
 });
+
+test('related issues inherit the spec Status from the ledger state', async () => {
+  const { root, adapter, remote } = fixture();
+  await syncProject(root, schemas, 'SPEC-123', adapter);
+  const status = (id: string) => remote.items.find(({ contentId }) => contentId === id)?.values;
+  expect(status('epic')).toMatchObject({
+    Kind: { singleSelectOptionId: 'epic' },
+    Status: { singleSelectOptionId: 'Ready' },
+  });
+  expect(status('epic')?.Status).toEqual(status('spec')?.Status);
+});
+
+// FINDING (documents current behaviour, not a desired one): an explicit `issue:` entry is
+// matched by number only. Its declared title is never compared with the real GitHub title.
+test('an explicit issue entry is accepted although its GitHub title differs from the declared one', async () => {
+  const { root, adapter, records, remote, writes } = fixture();
+  records.push({ number: 15, id: 'other', title: 'Unrelated title', milestone: 1, labels: [] });
+  const file = join(root, 'factory.yaml');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      '        title: M2 planning',
+      '        issue: 15\n        title: M2 planning',
+    ),
+  );
+  remote.items.push({ id: 'item-other', contentId: 'other', values: {} });
+  await expect(syncProject(root, schemas, 'SPEC-123', adapter)).resolves.toEqual({
+    issue: 9,
+    related: [15],
+    pullRequests: [10],
+  });
+  expect(writes).not.toContain('create issue');
+  expect(records.find(({ number }) => number === 15)?.title).toBe('Unrelated title');
+  expect(remote.items.find(({ contentId }) => contentId === 'other')?.values).toMatchObject({
+    Kind: { singleSelectOptionId: 'epic' },
+    Status: { singleSelectOptionId: 'Ready' },
+  });
+});
