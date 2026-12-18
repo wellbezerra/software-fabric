@@ -176,7 +176,7 @@ describe('SPEC-012 Project 6 synchronization acceptance', () => {
       expect(result.issue).toBe(specIssue);
       expect(f.fake.statusOf('I_15')).toBe(status);
       expect(f.fake.fieldValue('I_15', 'F_WORKSPACE')).toEqual({ text: 'software-factory' });
-      expect(f.fake.fieldValue('I_15', 'F_KIND')).toEqual({ singleSelectOptionId: 'KIND_factory' });
+      expect(f.fake.fieldValue('I_15', 'F_KIND')).toEqual({ singleSelectOptionId: 'KIND_spec' });
       expect(f.fake.fieldValue('I_15', 'F_SPRINT')).toEqual({ singleSelectOptionId: 'SPR_1' });
       expect(f.fake.fieldValue('I_15', 'F_SIZE')).toEqual({ singleSelectOptionId: 'SIZE_Small' });
       await f.cleanup();

@@ -82,7 +82,7 @@ export class FakeProject implements ProjectAdapter {
         id: 'F_KIND',
         name: 'Kind',
         type: 'select',
-        options: ['factory', 'task', 'decision', 'epic'].map((name) => ({
+        options: ['feature', 'fix', 'decision', 'spec', 'infra', 'task', 'epic'].map((name) => ({
           id: `KIND_${name}`,
           name,
         })),
