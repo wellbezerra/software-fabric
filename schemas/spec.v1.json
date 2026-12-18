@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/spec.v1.json",
+  "title": "Spec front matter v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "milestone",
+    "issue",
+    "kind",
+    "risk",
+    "protected_paths",
+    "flags",
+    "depends_on",
+    "deferred_proofs",
+    "budget"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^SPEC-\\d{3}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "milestone": { "type": "string", "pattern": "^M\\d+$" },
+    "issue": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["factory", "product"] },
+    "risk": { "enum": ["low", "medium", "high"] },
+    "protected_paths": { "type": "array", "items": { "type": "string" } },
+    "flags": { "type": "array", "items": { "type": "string" } },
+    "depends_on": { "type": "array", "items": { "type": "string", "pattern": "^SPEC-\\d{3}$" } },
+    "deferred_proofs": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^AC\\d+ — \\S.* — \\S.*$" }
+    },
+    "budget": {
+      "oneOf": [{ "const": "default" }, { "type": "number", "exclusiveMinimum": 0 }]
+    }
+  }
+}

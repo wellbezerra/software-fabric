@@ -104,3 +104,9 @@ npm run factory -- validate <file>...
 `.json` files are one document, `.jsonl` files are checked line by line. Each problem is one line,
 `<file>[:<line>] <JSON pointer> <message>`. Exit 0 means all valid, 1 means problems (including
 malformed JSON or an unknown schema), 2 means a usage error or an unreadable file.
+
+## Specs
+
+A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by `schemas/spec.v1.json`) and eight sections in a fixed order, with 1 to 8 acceptance criteria written as Given, When, Then. Start from `docs/specs/TEMPLATE.md`; it is not a spec and keeps its `{{...}}` placeholders.
+
+`node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem and exits 0 (clean), 1 (problems) or 2 (usage, or a file that cannot be read). `gate:fast` runs it after `check:docs`.
