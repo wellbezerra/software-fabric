@@ -86,6 +86,7 @@ it('builds an OTLP request with one span and the bearer header', () => {
       role: 'implementer',
       tool: 'codex',
       model: 'm',
+      skillVersion: '1.2.3',
       inputTokens: 3,
       cachedInputTokens: null,
       outputTokens: 4,
@@ -106,6 +107,10 @@ it('builds an OTLP request with one span and the bearer header', () => {
   const names = span.attributes.map((a: { key: string }) => a.key);
   expect(names).not.toContain('factory.cached_input_tokens');
   expect(names).toContain('factory.cost_usd');
+  expect(span.attributes).toContainEqual({
+    key: 'factory.skill_version',
+    value: { stringValue: '1.2.3' },
+  });
 });
 
 it('denies git add with force in the common flag positions', () => {

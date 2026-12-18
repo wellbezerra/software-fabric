@@ -12,6 +12,7 @@ import {
 } from '../budget/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
+import { loadSkill } from '../skills/index.ts';
 import { checkPacket, loadPacket, makePacket, packetPath } from '../workflow/assignment.ts';
 import { requireApprovedScope, snapshot } from '../workflow/index.ts';
 import { armed, exists, read, readSpec } from '../workflow/repository.ts';
@@ -133,6 +134,7 @@ async function exportTrace(
         role: record.role,
         tool: record.tool,
         model: record.model,
+        skillVersion: record.skill.version,
         inputTokens: record.input_tokens,
         cachedInputTokens: record.cached_input_tokens,
         outputTokens: record.output_tokens,
@@ -191,6 +193,12 @@ export async function runCommand(
   }
   if (packet.role !== role)
     throw new LedgerError(`role ${role} does not match the assigned role ${packet.role}`);
+  let skill: ReturnType<typeof loadSkill>;
+  try {
+    skill = loadSkill(join(root, 'skills'), role);
+  } catch (error) {
+    throw new LedgerError((error as Error).message, 1);
+  }
   const rail = codex ? 'openai' : 'claude';
   if (packet.rail !== rail) throw new LedgerError(`assignment rail is ${packet.rail}, not ${rail}`);
   const prices = codex ? readPrices(root) : {};
@@ -212,13 +220,19 @@ export async function runCommand(
   const startedAt = now();
   const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const base = `${tip}-${stamp}-${randomBytes(2).toString('hex')}-${role}`;
-  const prompt = buildPrompt(packet, resultFile);
+  const prompt = buildPrompt(packet, resultFile, skill.body);
   const headBefore = headOf(worktree);
   const ignoredBefore = snapshotIgnored(worktree);
   let spec: LaunchSpec;
   if (codex) {
     // Codex has no settings file or headers helper: it gets no telemetry and no key file.
-    const clean = childEnvironment(env, null, { spec: id, role, tool, model: packet.model });
+    const clean = childEnvironment(env, null, {
+      spec: id,
+      role,
+      tool,
+      model: packet.model,
+      skillVersion: skill.version,
+    });
     delete clean[KEY_FILE_VAR];
     spec = {
       command: 'codex',
@@ -241,7 +255,13 @@ export async function runCommand(
       command: 'claude',
       args: buildArgs(packet, prompt, settingsFile),
       cwd: worktree,
-      env: childEnvironment(env, telemetry.endpoint, { spec: id, role, tool, model: packet.model }),
+      env: childEnvironment(env, telemetry.endpoint, {
+        spec: id,
+        role,
+        tool,
+        model: packet.model,
+        skillVersion: skill.version,
+      }),
       timeoutMs: minutes * 60_000,
     };
   }
@@ -308,6 +328,7 @@ export async function runCommand(
       ? costUsd(prices[packet.model], inputTokens, cachedTokens, outputTokens)
       : count(doc?.total_cost_usd),
     write_violations: violations,
+    skill: { name: skill.name, version: skill.version, sha256: skill.sha256 },
     telemetry: telemetry.endpoint !== null,
     result_exists: result.exists,
     result_valid: result.valid,

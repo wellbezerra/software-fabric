@@ -80,6 +80,8 @@ export interface TraceSpan {
   costUsd: number | null;
   exitStatus: number | null;
   outcome: 'ok' | 'failed';
+  /** The role skill version, exported as `factory.skill_version`. */
+  skillVersion: string;
   /** ISO 8601 timestamps. */
   startedAt: string;
   endedAt: string;
@@ -137,6 +139,8 @@ export interface RunRecord {
    * included, gitignored excluded) that match no packet `writes` glob. Non-empty fails the run.
    */
   write_violations: string[];
+  /** The role skill the session received; sha256 is the hash of the exact skill bytes. */
+  skill: { name: string; version: string; sha256: string };
   /** True when `LANGWATCH_OTEL_ENDPOINT` was set, so the session was traced. */
   telemetry: boolean;
   result_exists: boolean;

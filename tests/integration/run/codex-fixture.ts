@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +51,7 @@ export function makeFixture(): Fixture {
     'models.yaml',
   ])
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
+  cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
   writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\nignored.out\n');
   git(cwd, 'init', '-q', '-b', 'fixture');

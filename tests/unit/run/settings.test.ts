@@ -61,7 +61,9 @@ it('names the headers helper only when given', () => {
 
 it('builds the prompt from packet data and the arguments from the packet model', () => {
   const p = packet('implementer', ['src/run/**']);
-  const prompt = buildPrompt(p, resultFile);
+  const prompt = buildPrompt(p, resultFile, 'SKILL BODY');
+  expect(prompt.startsWith('SKILL BODY')).toBe(true);
+  expect(prompt.indexOf('SKILL BODY')).toBeLessThan(prompt.indexOf('Role: implementer'));
   expect(prompt).toContain('Role: implementer');
   expect(prompt).toContain('Spec: docs/specs/SPEC-014-x.md');
   expect(prompt).toContain('- src/a.ts');

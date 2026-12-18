@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -109,6 +110,7 @@ beforeEach(() => {
     'models.yaml',
   ])
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
+  cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
   writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
   git(cwd, 'init', '-q', '-b', 'fixture');
@@ -189,7 +191,7 @@ it('AC4 passes telemetry to the child and never the key', async () => {
   expect(call.env).toMatchObject({
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
-    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model}`,
+    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model},factory.skill_version=1.0.0`,
   });
   const settingsFile = call.args[call.args.indexOf('--settings') + 1] as string;
   const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as { otelHeadersHelper: string };
