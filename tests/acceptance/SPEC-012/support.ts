@@ -490,6 +490,7 @@ export async function reach(root: string, target: Target): Promise<void> {
   });
   if (target === 'awaiting_merge') return;
   await step('merged', {
+    internal: true,
     delivery: { pr: implementationPr, sha: current, mergeSha },
   });
 }

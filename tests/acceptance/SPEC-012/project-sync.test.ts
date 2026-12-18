@@ -170,7 +170,8 @@ describe('SPEC-012 Project 6 synchronization acceptance', () => {
     'AC2: projects ledger state %s to Status %s with configured fields',
     async (state, status) => {
       const f = await fixture({ projectYaml: projectWith('') });
-      f.fake = new FakeProject();
+      const bound = state === 'awaiting_merge' || state === 'merged';
+      f.fake = new FakeProject({ pulls: bound ? [pullFor()] : [] });
       await reach(f.root, state);
       const result = await syncProject(f.root, f.schemas, 'SPEC-012', f.fake, token);
       expect(result.issue).toBe(specIssue);
