@@ -240,7 +240,7 @@ ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
   descends from it; clean but unrelated moves to it, dirty refuses.
-- Settings: `.factory/runs/SPEC-NNN/<tip>-<role>.settings.json` (`--settings`, `--model`, `--output-format json`,
+- Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
   holds packet data only; the result goes to `<repo>/<result_path>`.
@@ -254,7 +254,7 @@ ledger only to block on the cost ceiling.
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
   else `{}`. The key never appears in arguments, environment, records or output.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
-- Record: `.factory/runs/SPEC-NNN/<tip>-<role>.json` (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
+- Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
   `session_id`, tokens, `cost_usd`, `result_exists`, `result_valid`.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage, including `--tool codex` (unsupported until SPEC-016).
 - Code: `runCommand(..., { launcher })` takes a `Launcher` (`src/run/types.ts`).

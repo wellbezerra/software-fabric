@@ -61,7 +61,10 @@ export interface ClaudeSettings {
   otelHeadersHelper?: string;
 }
 
-/** The record written to `.factory/runs/SPEC-NNN/<tip>-<role>.json`. */
+/**
+ * The record written to `.factory/runs/SPEC-NNN/<tip>-<start UTC as YYYYMMDDTHHMMSSZ>-<4 hex>-<role>.json`.
+ * Every run writes its own file and never overwrites one, so spend counts every session.
+ */
 export interface RunRecord {
   schema: 'run-record.v1';
   spec: string;

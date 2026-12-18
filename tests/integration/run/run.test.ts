@@ -243,10 +243,13 @@ it('AC6 writes one record and exits 0 only for a valid result', async () => {
   const packet = approveAndNext();
   const recordFile = () => {
     const files = readdirSync(join(cwd, '.factory/runs', spec)).filter((f) =>
-      f.endsWith('-implementer.json'),
+      /-implementer\.json$/.test(f),
     );
     expect(files).toHaveLength(1);
-    return JSON.parse(readFileSync(join(cwd, '.factory/runs', spec, files[0] as string), 'utf8'));
+    const file = join(cwd, '.factory/runs', spec, files[0] as string);
+    const record = JSON.parse(readFileSync(file, 'utf8'));
+    rmSync(file);
+    return record;
   };
   const valid = await runCommand(cwd, schemas, args(), { ...fake(packet), env: env() });
   expect(valid.exitCode).toBe(0);
@@ -296,8 +299,16 @@ it('AC7 records failures with a specific diagnostic and leaves the ledger alone'
     expect(out.exitCode).toBe(1);
     expect(out.diagnostic).toContain(text);
     expect(out.data).toMatchObject({ outcome: 'failed', failure: expect.stringContaining(text) });
-    const file = join(cwd, '.factory/runs', spec, `${out.data.tip}-implementer.json`);
+    const dir = join(cwd, '.factory/runs', spec);
+    const name = readdirSync(dir).find(
+      (f) =>
+        f.startsWith(`${out.data.tip}-`) &&
+        f.endsWith('-implementer.json') &&
+        !f.endsWith('.settings.json'),
+    );
+    const file = join(dir, String(name));
     expect(JSON.parse(readFileSync(file, 'utf8')).failure).toContain(text);
+    rmSync(file);
     expect(ledgerBytes()).toBe(before);
   }
 });

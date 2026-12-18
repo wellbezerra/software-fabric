@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { loadSchemas } from '../../../src/contracts/index.ts';
@@ -180,4 +181,26 @@ it('AC8 reports usage errors with exit 2', () => {
     expect(out.status, args.join(' ')).toBe(2);
     expect(String(out.stderr)).toMatch(message);
   }
+});
+
+it('AC2 counts two runs at the same tip and never overwrites a record', async () => {
+  fx = makeFixture({ budget: '5' });
+  fx.chain(historyTo('implementing'));
+  workflow(fx.cwd, schemas, 'next', [spec]);
+  const fixed = new Date('2026-12-18T10:00:00Z');
+  const { launcher } = recorder(1);
+  for (let i = 0; i < 2; i++)
+    await runCommand(fx.cwd, schemas, ['implementer', spec, '--tool', 'claude'], {
+      launcher,
+      env,
+      now: () => fixed,
+    });
+  const dir = join(fx.cwd, '.factory/runs', spec);
+  const files = readdirSync(dir);
+  expect(files.filter((name) => !name.endsWith('.settings.json'))).toHaveLength(2);
+  expect(files.filter((name) => name.endsWith('.settings.json'))).toHaveLength(2);
+  expect(files.some((name) => /-20261218T100000Z-[0-9a-f]{4}-implementer\.json$/.test(name))).toBe(
+    true,
+  );
+  expect(report()).toMatchObject({ spend_usd: 2, remaining_usd: 3 });
 });
