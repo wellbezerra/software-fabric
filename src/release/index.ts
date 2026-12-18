@@ -65,3 +65,5 @@ export function planRelease(previous: string | null, commits: readonly CommitInf
         : `v${major}.${minor}.${patch + 1}`;
   return { version, previous, bump, specs };
 }
+
+export type * from './types.ts';

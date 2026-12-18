@@ -1,6 +1,7 @@
 // node scripts/factory.ts challenge SPEC-NNN
 // node scripts/factory.ts approve SPEC-NNN
 // node scripts/factory.ts sync SPEC-NNN
+// node scripts/factory.ts release prepare|finalize vX.Y.Z
 // node scripts/factory.ts ledger verify SPEC-NNN
 // node scripts/factory.ts validate <file>...
 // node scripts/factory.ts check [<file>...]
@@ -18,6 +19,7 @@ import {
   getModel,
   type ModelResult,
 } from '../src/models/index.ts';
+import { releaseCommand } from '../src/release/command.ts';
 import { checkSpec } from '../src/specs/index.ts';
 import { deliveryCommand } from '../src/workflow/delivery.ts';
 import { workflow } from '../src/workflow/index.ts';
@@ -139,6 +141,14 @@ if (command === 'sync') {
     console.error((error as Error).message);
     process.exit(error instanceof LedgerError && error.message.startsWith('usage:') ? 2 : 1);
   }
+} else if (command === 'release') {
+  try {
+    const data = await releaseCommand(process.cwd(), args, { token });
+    process.stdout.write(`${JSON.stringify(data)}\n`, () => process.exit(0));
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(error instanceof LedgerError ? error.exitCode : 1);
+  }
 } else if (command === 'publish' || command === 'merge') {
   try {
     const root = process.cwd();
@@ -186,7 +196,7 @@ else runContractCommand(command, args);
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN',
+      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | release prepare|finalize vX.Y.Z',
     );
     process.exit(2);
   }

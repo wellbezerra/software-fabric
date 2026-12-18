@@ -64,7 +64,12 @@ function itemFor(project: ProjectSnapshot, content: string) {
   return matches[0];
 }
 
-function desired(project: ProjectSnapshot, config: Config, status: string, kind: string): Values {
+export function desired(
+  project: ProjectSnapshot,
+  config: { sprint?: string | undefined; size?: string | undefined },
+  status: string,
+  kind: string,
+): Values {
   return {
     ...field(project, 'Workspace', 'software-factory'),
     ...field(project, 'Kind', kind),
@@ -75,7 +80,7 @@ function desired(project: ProjectSnapshot, config: Config, status: string, kind:
 }
 
 async function applyItem(
-  adapter: ProjectAdapter,
+  adapter: Pick<ProjectAdapter, 'addItem' | 'setField'>,
   project: ProjectSnapshot,
   content: string,
   values: Values,
@@ -88,8 +93,8 @@ async function applyItem(
   }
 }
 
-async function applyPull(
-  adapter: ProjectAdapter,
+export async function applyPull(
+  adapter: Pick<ProjectAdapter, 'updatePull' | 'addItem' | 'setField'>,
   project: ProjectSnapshot,
   pull: ProjectPull,
   owner: string,
