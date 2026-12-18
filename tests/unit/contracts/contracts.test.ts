@@ -14,8 +14,13 @@ const example = (name: string) =>
   JSON.parse(readFileSync(`${dir}examples/${name}`, 'utf8')) as Record<string, unknown>;
 
 describe('loadSchemas', () => {
-  it('loads the three v1 schemas', () => {
-    expect([...schemas.keys()].sort()).toEqual(['ledger-event.v1', 'packet.v1', 'result.v1']);
+  it('loads the v1 schemas', () => {
+    expect([...schemas.keys()].sort()).toEqual([
+      'ledger-event.v1',
+      'packet.v1',
+      'result.v1',
+      'spec.v1',
+    ]);
   });
 });
 

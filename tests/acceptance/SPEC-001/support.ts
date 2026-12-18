@@ -25,7 +25,7 @@ export const REPO_ROOT = resolve(HERE, '..', '..', '..');
 const CONFIG_FILES = ['package.json', 'tsconfig.json'];
 const LINT_CONFIG_FILES = ['biome.json', 'vitest.config.ts'];
 // Since SPEC-002, gate:fast also runs check:docs, which needs the rules files and its script.
-const DOCS_PATHS = ['AGENTS.md', 'CLAUDE.md', 'docs/adr', 'scripts', 'src'];
+const DOCS_PATHS = ['AGENTS.md', 'CLAUDE.md', 'docs/adr', 'scripts', 'src', 'schemas'];
 
 export const VALID_SRC = 'export const answer = 42;\n';
 
