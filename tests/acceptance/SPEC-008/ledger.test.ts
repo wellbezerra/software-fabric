@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,6 +27,39 @@ const request = (
   ...extra,
 });
 
+async function snapshot(root: string) {
+  const files: Record<string, string> = {};
+  async function visit(directory: string) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (directory === root && entry.name === '.git') continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(path);
+      else files[path.slice(root.length + 1)] = (await readFile(path)).toString('hex');
+    }
+  }
+  await visit(root);
+  return files;
+}
+
+function childTransition(moduleUrl: string, root: string, payload: object) {
+  return new Promise<number | null>((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        '-e',
+        'import(process.argv[1]).then(({ transition }) => { try { transition(process.argv[2], JSON.parse(process.argv[3])); process.exit(0); } catch { process.exit(1); } }).catch(() => process.exit(2))',
+        moduleUrl,
+        root,
+        JSON.stringify(payload),
+      ],
+      { cwd: root, stdio: 'ignore' },
+    );
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+}
+
 async function setup(armed = true, fullExit = 0, fastExit = 0) {
   const root = await mkdtemp(join(tmpdir(), 'ledger SPEC-008 '));
   roots.push(root);
@@ -37,13 +70,14 @@ async function setup(armed = true, fullExit = 0, fastExit = 0) {
     new URL('../../../docs/specs/SPEC-008-ledger-v1.md', import.meta.url),
     join(root, 'docs/specs', `${spec}-ledger-v1.md`),
   );
+
   await writeFile(
     join(root, 'package.json'),
     JSON.stringify({
       name: 'acceptance-fixture',
       scripts: {
-        'gate:fast': `node -e "process.exit(${fastExit})"`,
-        'gate:full': `node -e "process.exit(${fullExit})"`,
+        'gate:fast': `node -e "require('fs').appendFileSync('.git/gate.marker','fast'); process.exit(${fastExit})"`,
+        'gate:full': `node -e "require('fs').appendFileSync('.git/gate.marker','full'); process.exit(${fullExit})"`,
       },
     }),
   );
@@ -150,12 +184,52 @@ describe('SPEC-008 acceptance', () => {
   it.each([false, 'absent', 'invalid'])(
     'AC3 disarmed configuration %s has no ledger side effect',
     async (state) => {
-      const root = await setup(state !== false);
+      const root = await setup();
       const config = join(root, 'factory.yaml');
       if (state === 'absent') await writeFile(config, '');
+      if (state === false) await writeFile(config, 'armed: false\n');
       if (state === 'invalid') await writeFile(config, 'armed: yes\n');
+      const before = await snapshot(root);
       expect(() => transition(root, request(null, 'draft'))).toThrow();
       await expect(readFile(ledgerFile(root), 'utf8')).rejects.toThrow();
+      expect(await snapshot(root)).toEqual(before);
+      await expect(readFile(join(root, '.git/gate.marker'), 'utf8')).rejects.toThrow();
+
+      const activeRoot = await setup();
+      const prev = await toImplementing(activeRoot);
+      const activeConfig = join(activeRoot, 'factory.yaml');
+      if (state === 'absent') await writeFile(activeConfig, '');
+      if (state === false) await writeFile(activeConfig, 'armed: false\n');
+      if (state === 'invalid') await writeFile(activeConfig, 'armed: yes\n');
+      execFileSync('git', ['add', 'factory.yaml'], { cwd: activeRoot });
+      execFileSync('git', ['commit', '-qm', 'test: disarm fixture'], { cwd: activeRoot });
+      const activeBefore = await snapshot(activeRoot);
+      const head = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: activeRoot,
+        encoding: 'utf8',
+      }).trim();
+      const result = {
+        schema: 'result.v1',
+        spec,
+        role: 'implementer',
+        model: 'impl',
+        tool: 'test',
+        head_sha: head,
+        started_at: '2026-01-01T00:00:00Z',
+        duration_ms: 1,
+        status: 'READY',
+        files: [],
+        gates: [{ name: 'gate:fast', status: 'pass' }],
+        deviations: [],
+      };
+      expect(() =>
+        transition(
+          activeRoot,
+          request(prev, 'validating', { result, validatorAssignment: 'validator-1' }),
+        ),
+      ).toThrow();
+      expect(await snapshot(activeRoot)).toEqual(activeBefore);
+      await expect(readFile(join(activeRoot, '.git/gate.marker'), 'utf8')).rejects.toThrow();
     },
   );
 
@@ -163,15 +237,14 @@ describe('SPEC-008 acceptance', () => {
     const root = await setup();
     transition(root, request(null, 'draft'));
     const prev = await tip(root);
-    const result = [1, 2].map(() => {
-      try {
-        transition(root, request(prev, 'approved', { internal: true }));
-        return true;
-      } catch {
-        return false;
-      }
-    });
-    expect(result.filter(Boolean)).toHaveLength(1);
+    const moduleUrl = new URL('../../../src/ledger/index.ts', import.meta.url).href;
+    const approvals = await Promise.all(
+      [1, 2].map(() =>
+        childTransition(moduleUrl, root, request(prev, 'approved', { internal: true })),
+      ),
+    );
+    expect(approvals.filter((status) => status === 0)).toHaveLength(1);
+    expect(approvals.filter((status) => status === 1)).toHaveLength(1);
     const current = await tip(root);
     expect(() => transition(root, request(current, 'merged', { internal: true }))).toThrow();
     expect(verify(root, spec)).toHaveLength(2);
@@ -211,8 +284,8 @@ describe('SPEC-008 acceptance', () => {
     const prev = await toImplementing(root);
     const deviations = [{ path: 'README.md', reason: 'Clarified setup' }];
     const head = await ready(root, prev, deviations);
-    const events = verify(root, spec);
-    const event = events.at(-1);
+    const lines = (await readFile(ledgerFile(root), 'utf8')).trimEnd().split('\n');
+    const event = JSON.parse(lines.at(-1) ?? '');
     expect(event).toMatchObject({
       to: 'validating',
       sha: head,
@@ -220,6 +293,9 @@ describe('SPEC-008 acceptance', () => {
       exit_code: 0,
       deviations,
     });
+    const validationTip = await tip(root);
+    const reviewed = await validated(root, validationTip, head);
+    expect(reviewed).toMatchObject({ to: 'reviewing', sha: head });
   });
 
   it.each(['implementation', 'test'] as const)(
@@ -324,5 +400,35 @@ describe('SPEC-008 acceptance', () => {
       }),
     );
     expect(incomplete).toMatchObject({ to: 'blocked', round: 1 });
+
+    const staleRoot = await setup();
+    let staleTip = await toImplementing(staleRoot);
+    const validatedSha = await ready(staleRoot, staleTip);
+    staleTip = await tip(staleRoot);
+    await validated(staleRoot, staleTip, validatedSha);
+    staleTip = await tip(staleRoot);
+    execFileSync('git', ['commit', '--allow-empty', '-qm', 'test: move delivery head'], {
+      cwd: staleRoot,
+    });
+    const changedHead = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: staleRoot,
+      encoding: 'utf8',
+    }).trim();
+    const approval = {
+      schema: 'result.v1',
+      spec,
+      role: 'pr-reviewer',
+      model: 'reviewer',
+      tool: 'test',
+      head_sha: changedHead,
+      started_at: '2026-01-01T00:00:00Z',
+      duration_ms: 1,
+      verdict: 'APPROVED',
+      findings: [],
+      pr: 1,
+    };
+    expect(() =>
+      transition(staleRoot, request(staleTip, 'awaiting_merge', { result: approval })),
+    ).toThrow();
   });
 });
