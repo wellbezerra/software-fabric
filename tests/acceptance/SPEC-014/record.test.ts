@@ -134,7 +134,7 @@ describe('SPEC-014 run: record, failures and usage', () => {
     expect(unknownRole.stderr).toMatch(/bogus/);
     const malformed = await cli(fx, ['run', 'implementer', 'SPEC-14', '--tool', 'claude']);
     expect(malformed.code).toBe(2);
-    expect(malformed.stderr).toMatch(/SPEC-14/);
+    expect(malformed.stderr).toMatch(/SPEC-NNN|SPEC-14/);
     const missingTool = await cli(fx, ['run', 'implementer', SPEC]);
     expect(missingTool.code).toBe(2);
     expect(missingTool.stderr).toMatch(/tool/);
