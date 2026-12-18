@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createFixture, goodTest, runIn } from './helpers.ts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFixture, type Fixture, goodTest, runIn } from './helpers.ts';
 
 const failing = [
   "import { expect, it } from 'vitest';",
@@ -67,16 +67,24 @@ describe('gate:fast', () => {
 });
 
 describe('layer separation', () => {
-  it.each(['tests/integration/broken.test.ts', 'tests/acceptance/SPEC-999/broken.test.ts'])(
-    'AC7 gate:fast passes and gate:full fails for %s',
+  describe.each(['tests/integration/broken.test.ts', 'tests/acceptance/SPEC-999/broken.test.ts'])(
+    'AC7 for %s',
     (file) => {
-      const fixture = createFixture({ [file]: failing });
-      try {
-        expect(fixture.run('gate:fast').code).toBe(0);
-        expectFail(fixture.run('gate:full'), file);
-      } finally {
+      let fixture: Fixture;
+      beforeAll(() => {
+        fixture = createFixture({ [file]: failing });
+      });
+      afterAll(() => {
         fixture.cleanup();
-      }
+      });
+
+      it(`AC7 gate:fast passes for ${file}`, () => {
+        expect(fixture.run('gate:fast').code).toBe(0);
+      });
+
+      it(`AC7 gate:full fails and names ${file}`, () => {
+        expectFail(fixture.run('gate:full'), file);
+      });
     },
   );
 

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { runScript, withFixture } from './support.ts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFixture, removeFixture, runScript } from './support.ts';
 
 const FAILING = `import { expect, it } from 'vitest';
 
@@ -16,29 +16,46 @@ it('passes', () => {
 `;
 
 describe('AC7: the layers are separated and gate:full covers all three', () => {
-  it('integration failure: gate:fast exits 0, gate:full names the file', () => {
-    const runs = withFixture({ 'tests/integration/x.test.ts': FAILING }, (dir) => ({
-      fast: runScript(dir, 'gate:fast'),
-      full: runScript(dir, 'gate:full'),
-    }));
-    expect(runs.fast.status).toBe(0);
-    expect(runs.full.status).not.toBe(0);
-    expect(runs.full.output).toContain('tests/integration/x.test.ts');
+  describe('integration failure', () => {
+    let dir: string;
+    beforeAll(() => {
+      dir = createFixture({ 'tests/integration/x.test.ts': FAILING });
+    });
+    afterAll(() => {
+      removeFixture(dir);
+    });
+
+    it('integration failure: gate:fast exits 0', () => {
+      expect(runScript(dir, 'gate:fast').status).toBe(0);
+    });
+
+    it('integration failure: gate:full names the file', () => {
+      const full = runScript(dir, 'gate:full');
+      expect(full.status).not.toBe(0);
+      expect(full.output).toContain('tests/integration/x.test.ts');
+    });
   });
 
-  it('acceptance failure: gate:fast exits 0, gate:full names the file', () => {
-    const runs = withFixture(
-      {
+  describe('acceptance failure', () => {
+    let dir: string;
+    beforeAll(() => {
+      dir = createFixture({
         'tests/acceptance/SPEC-999/x.test.ts': FAILING,
         'tests/integration/pass.test.ts': PASSING,
-      },
-      (dir) => ({
-        fast: runScript(dir, 'gate:fast'),
-        full: runScript(dir, 'gate:full'),
-      }),
-    );
-    expect(runs.fast.status).toBe(0);
-    expect(runs.full.status).not.toBe(0);
-    expect(runs.full.output).toContain('tests/acceptance/SPEC-999/x.test.ts');
+      });
+    });
+    afterAll(() => {
+      removeFixture(dir);
+    });
+
+    it('acceptance failure: gate:fast exits 0', () => {
+      expect(runScript(dir, 'gate:fast').status).toBe(0);
+    });
+
+    it('acceptance failure: gate:full names the file', () => {
+      const full = runScript(dir, 'gate:full');
+      expect(full.status).not.toBe(0);
+      expect(full.output).toContain('tests/acceptance/SPEC-999/x.test.ts');
+    });
   });
 });
