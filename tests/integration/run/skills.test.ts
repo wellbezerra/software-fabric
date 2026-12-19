@@ -61,10 +61,10 @@ it('AC5 records the skill and sends factory.skill_version for claude', async () 
   const bytes = readFileSync(skillFile(fx.cwd));
   expect(out.data.skill).toEqual({
     name: 'implementer',
-    version: '1.0.0',
+    version: '1.1.0',
     sha256: createHash('sha256').update(bytes).digest('hex'),
   });
-  expect(calls[0]?.env.OTEL_RESOURCE_ATTRIBUTES).toContain('factory.skill_version=1.0.0');
+  expect(calls[0]?.env.OTEL_RESOURCE_ATTRIBUTES).toContain('factory.skill_version=1.1.0');
 });
 
 it('AC5 exports factory.skill_version in the codex span', async () => {
@@ -79,7 +79,7 @@ it('AC5 exports factory.skill_version in the codex span', async () => {
   const span = JSON.parse(requests[0]?.body ?? '{}').resourceSpans[0].scopeSpans[0].spans[0];
   expect(span.attributes).toContainEqual({
     key: 'factory.skill_version',
-    value: { stringValue: '1.0.0' },
+    value: { stringValue: '1.1.0' },
   });
 });
 

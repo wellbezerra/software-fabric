@@ -32,7 +32,7 @@ it('AC1 passes on the repository skills', () => {
 it('AC2 reports one diagnostic per defect and exits 1', () => {
   const cases: [string, (t: string) => string, RegExp][] = [
     ['planner', (t) => t.replace('name: planner', 'name: x'), /skill planner: name "x"/],
-    ['implementer', (t) => t.replace('1.0.0', 'one'), /skill implementer: version "one"/],
+    ['implementer', (t) => t.replace('1.1.0', 'one'), /skill implementer: version "one"/],
     ['validator', (t) => t.replace('## Never', '## Other'), /skill validator: section "## Never"/],
     ['reviewer', (t) => `${t}${'x'.repeat(9000)}`, /skill reviewer: is \d+ bytes/],
     ['pr-reviewer', (t) => t.replaceAll('`pr`', '`q`'), /skill pr-reviewer: .*field `pr`/],
