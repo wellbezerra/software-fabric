@@ -312,10 +312,23 @@ async function newestPacket(wt: string): Promise<Packet | undefined> {
   return JSON.parse(await readFile(best.path, 'utf8')) as Packet;
 }
 
-const CRITERIA = ['AC1', 'AC2', 'AC3', 'AC4', 'AC5', 'AC6', 'AC7', 'AC8'];
+/**
+ * The acceptance criteria ids of the fixture spec, read from its draft file. A validator result
+ * must list exactly these criteria (docs/drive.md), so the fake reads them rather than assuming them.
+ */
+async function specCriteria(wt: string): Promise<string[]> {
+  const text = await readFile(join(wt, DRAFT), 'utf8');
+  const ids = [...text.matchAll(/^### (AC\d+):/gm)].map((match) => match[1] as string);
+  if (ids.length === 0) throw new Error('acceptance fixture: the spec declares no criteria');
+  return ids;
+}
 
 /** The role-specific fields of a result.v1 (schemas/result.v1.json). */
-function roleFields(role: string, behaviour: Behaviour): Record<string, unknown> {
+function roleFields(
+  role: string,
+  behaviour: Behaviour,
+  criteria: string[],
+): Record<string, unknown> {
   if (role === 'implementer') {
     return {
       status: 'READY',
@@ -328,8 +341,9 @@ function roleFields(role: string, behaviour: Behaviour): Record<string, unknown>
     if (behaviour.body?.verdict === 'REJECTED') {
       return {
         verdict: 'REJECTED',
-        criteria: CRITERIA.map((id) =>
-          id === 'AC2'
+        // The first criterion of the spec fails; every other one passes.
+        criteria: criteria.map((id, index) =>
+          index === 0
             ? {
                 id,
                 status: 'fail',
@@ -342,7 +356,7 @@ function roleFields(role: string, behaviour: Behaviour): Record<string, unknown>
     }
     return {
       verdict: 'VALIDATED',
-      criteria: CRITERIA.map((id) => ({ id, status: 'pass', duration_ms: 1 })),
+      criteria: criteria.map((id) => ({ id, status: 'pass', duration_ms: 1 })),
     };
   }
   return { verdict: 'APPROVED', findings: [], pr: PR_NUMBER };
@@ -371,9 +385,10 @@ export function fakeLaunchers(fx: Fixture, behaviour: Partial<Record<string, Beh
     if (packet && role === 'validator' && mode === 'valid' && own.body?.verdict !== 'REJECTED') {
       const dir = join(wt, 'tests/acceptance', SPEC);
       await mkdir(dir, { recursive: true });
+      // Each round rewrites the file so the commit is never empty (a later round changes the tip).
       await writeFile(
         join(dir, 'fixture.test.ts'),
-        '// acceptance fixture, written from the spec\n',
+        `// acceptance fixture, written from the spec (session ${calls.length})\n`,
       );
       await git(wt, 'add', 'tests/acceptance');
       await git(wt, 'commit', '-qm', `test(${SPEC}): add acceptance fixture`);
@@ -394,7 +409,7 @@ export function fakeLaunchers(fx: Fixture, behaviour: Partial<Record<string, Beh
           head_sha: head,
           started_at: new Date().toISOString(),
           duration_ms: 1,
-          ...roleFields(role, own),
+          ...roleFields(role, own, await specCriteria(wt)),
           ...(own.body ?? {}),
         };
         await writeFile(path, JSON.stringify(body));
@@ -422,23 +437,67 @@ export function fakeLaunchers(fx: Fixture, behaviour: Partial<Record<string, Beh
 }
 
 /**
- * Stand-in for the GitHub transport used by publish and merge. Its interface is not documented
- * (docs/drive.md only names it), so every call is recorded and then rejected: a run that reaches
- * publish fails with the method name in its diagnostics instead of touching the network.
+ * In-memory stand-in for the DeliveryTransport of docs/drive.md. Every call is recorded in `log`
+ * and answered from the fixture's own state, so publish and merge never touch the network. The
+ * PullRequest and RequiredCheck shapes are not documented; the fields below are the ones the
+ * fake provides (number, head, base, state, merged, name, status, conclusion).
  */
 export function recordingTransport(log: string[] = []): unknown {
-  return new Proxy(
-    {},
-    {
-      get(_target, name) {
-        if (typeof name !== 'string' || name === 'then') return undefined;
-        return async () => {
-          log.push(name);
-          throw new Error(`acceptance fixture: no transport for ${name}`);
-        };
-      },
+  const heads = new Map<string, string>();
+  const pulls: Array<{ number: number; branch: string; sha: string }> = [];
+  const shape = (pull: { number: number; branch: string; sha: string }) => ({
+    number: pull.number,
+    title: `${pull.branch}`,
+    body: '',
+    url: `https://github.com/factory-owner/factory-repo/pull/${pull.number}`,
+    state: 'open',
+    merged: false,
+    head: { ref: pull.branch, sha: pull.sha },
+    base: { ref: 'develop' },
+  });
+  const methods = {
+    async verifyIdentity() {},
+    async branchHead(branch: string) {
+      return heads.get(branch) ?? null;
     },
-  );
+    async push(branch: string, sha: string) {
+      heads.set(branch, sha);
+    },
+    async findPullRequests(branch: string) {
+      return pulls.filter((p) => p.branch === branch).map(shape);
+    },
+    async createPullRequest(branch: string) {
+      const pull = { number: PR_NUMBER, branch, sha: heads.get(branch) ?? '' };
+      pulls.push(pull);
+      return shape(pull);
+    },
+    async pullRequest(number: number) {
+      const pull = pulls.find((p) => p.number === number);
+      if (!pull) throw new Error(`acceptance fixture: no pull request ${number}`);
+      return shape(pull);
+    },
+    async requiredChecks() {
+      return ['gate', 'commits'].map((name) => ({
+        name,
+        status: 'completed',
+        conclusion: 'success',
+      }));
+    },
+    async postMergeGate() {},
+    async merge() {},
+    async verifyMerge() {
+      return true;
+    },
+  };
+  return new Proxy(methods as Record<string, (...args: unknown[]) => Promise<unknown>>, {
+    get(target, name) {
+      if (typeof name !== 'string' || !(name in target)) return undefined;
+      return async (...args: unknown[]) => {
+        log.push(name);
+        return target[name]?.(...args);
+      };
+    },
+  });
 }
 
 export interface DriveResult {

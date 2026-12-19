@@ -2,37 +2,49 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   approvedFixture,
   cleanup,
-  cliAt,
   drive,
   fakeLaunchers,
   recordingTransport,
   SPEC,
-  worktreeOf,
 } from './support.ts';
+
+/** A pr-reviewer verdict that requests changes: the documented way a round advances (docs/drive.md). */
+const CHANGES_REQUESTED = {
+  verdict: 'CHANGES_REQUESTED',
+  findings: [{ file: 'src/placeholder.txt', line: 1, severity: 'blocker', problem: 'fixture' }],
+};
 
 describe('SPEC-018 AC6: convergence limits', () => {
   afterEach(cleanup);
 
   it('AC6: a third validation round is refused as not converging, without starting it', async () => {
     const fx = await approvedFixture();
-    const { calls, launcher } = fakeLaunchers(fx, { validator: { body: { verdict: 'REJECTED' } } });
-    const transport = recordingTransport();
-    const wt = worktreeOf(fx);
-    const recover = () => cliAt(wt, fx.env, ['submit', SPEC, '--failure', 'test']);
+    // Every review requests changes, so each round goes reviewing -> implementing -> validating.
+    const { calls, launcher } = fakeLaunchers(fx, {
+      'pr-reviewer': { body: CHANGES_REQUESTED },
+    });
+    const result = await drive(fx, [SPEC], { launcher, transport: recordingTransport() });
 
-    // Round 1 is rejected and blocked without a class; the test-bug recovery starts round 2.
-    expect((await drive(fx, [SPEC], { launcher, transport })).exitCode).toBe(1);
-    expect((await recover()).code).toBe(0);
-    expect((await drive(fx, [SPEC], { launcher, transport })).exitCode).toBe(1);
+    expect(result.error).toBeUndefined();
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/converg/i);
+    // Two validation rounds ran; the third was refused before its validator launched.
     expect(calls.filter((c) => c.role === 'validator')).toHaveLength(2);
-    expect((await recover()).code).toBe(0);
-
-    // Round 3 would start: drive refuses as not converging before the validator launches.
-    const third = await drive(fx, [SPEC], { launcher, transport });
-    expect(third.exitCode).toBe(1);
-    expect(third.stderr).toMatch(/converg/i);
-    expect(calls.filter((c) => c.role === 'validator')).toHaveLength(2);
-    expect(third.steps.some((s) => s.role === 'validator')).toBe(false);
+    expect(result.steps.map((s) => s.step)).toEqual([
+      'implementer',
+      'validator',
+      'publish',
+      'pr-reviewer',
+      'implementer',
+      'validator',
+      'publish',
+      'pr-reviewer',
+    ]);
+    // Each pr-reviewer requested changes, which sends the spec back to implementing.
+    const reviews = result.steps.filter((s) => s.step === 'pr-reviewer');
+    expect(reviews).toHaveLength(2);
+    for (const review of reviews) expect(review.state_after).toBe('implementing');
+    expect(result.steps.every((s) => s.exit_code === 0)).toBe(true);
   }, 10_000);
 
   it('AC6: the 21st step is refused as not converging; the default limit is 20 steps', async () => {
