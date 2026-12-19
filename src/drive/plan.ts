@@ -1,9 +1,9 @@
 import { LedgerError, type LedgerEvent } from '../ledger/index.ts';
-import type { WorkRole } from '../workflow/assignment.ts';
+import type { Recovery, WorkRole } from '../workflow/assignment.ts';
 import { type DriveArgs, MAX_ROUND, type Rail } from './types.ts';
 
 export const USAGE =
-  'usage: factory drive SPEC-NNN [--rail <implementer|validator|pr-reviewer>=<claude|openai>]...';
+  'usage: factory drive SPEC-NNN [--recover <test|implementation>] [--rail <implementer|validator|pr-reviewer>=<claude|openai>]...';
 const ROLES: string[] = ['implementer', 'validator', 'pr-reviewer'];
 
 function usage(message: string): LedgerError {
@@ -15,9 +15,18 @@ export function parseDriveArgs(args: string[]): DriveArgs {
   const [id, ...rest] = args;
   if (!id || !/^SPEC-\d{3}$/.test(id)) throw usage(`expected SPEC-NNN, got ${id ?? '(missing)'}`);
   const rails = new Map<WorkRole, Rail>();
+  let recover: Recovery | undefined;
   for (let i = 0; i < rest.length; i += 2) {
     const name = rest[i];
     const value = rest[i + 1];
+    if (name === '--recover') {
+      if (value === undefined) throw usage('--recover needs test or implementation');
+      if (value !== 'test' && value !== 'implementation')
+        throw usage(`unknown recovery class: ${value}; expected test or implementation`);
+      if (recover) throw usage('--recover given twice');
+      recover = value;
+      continue;
+    }
     if (name !== '--rail') throw usage(`unknown option: ${name}`);
     if (value === undefined) throw usage('--rail needs <role>=<rail>');
     const match = /^([^=]+)=([^=]+)$/.exec(value);
@@ -28,7 +37,7 @@ export function parseDriveArgs(args: string[]): DriveArgs {
     if (rails.has(role as WorkRole)) throw usage(`--rail given twice for ${role}`);
     rails.set(role as WorkRole, rail);
   }
-  return { id, rails };
+  return { id, rails, ...(recover ? { recover } : {}) };
 }
 
 export type Plan =
@@ -47,11 +56,11 @@ export function blockedMessage(event: LedgerEvent): string {
     case 'budget':
       return `${spec} is blocked: budget exhausted (spend $${event.spend_usd ?? '?'} of $${event.ceiling_usd ?? '?'}); the owner raises it with factory raise-challenge and factory raise`;
     case 'test':
-      return `${spec} is blocked: test-bug; recover with factory submit ${spec} --failure test once the acceptance tests are fixed`;
+      return `${spec} is blocked: test-bug; recover with factory drive ${spec} --recover test, or classify a validation block with factory submit ${spec} --failure test`;
     case 'implementation':
-      return `${spec} is blocked: implementation-bug; recover with factory submit ${spec} --failure implementation, then rerun drive`;
+      return `${spec} is blocked: implementation-bug; recover with factory drive ${spec} --recover implementation`;
     default:
-      return `${spec} is blocked after ${event.from ?? 'a step'}${event.notes ? `: ${event.notes}` : ''}; recover the block, then rerun drive`;
+      return `${spec} is blocked after ${event.from ?? 'a step'}${event.notes ? `: ${event.notes}` : ''}; recover with factory drive ${spec} --recover test|implementation`;
   }
 }
 

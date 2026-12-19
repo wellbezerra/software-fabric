@@ -97,3 +97,14 @@ it('names each blocked failure', () => {
     blockedMessage(event('blocked', { from: 'validating', notes: 'two criteria failed' })),
   ).toContain('two criteria failed');
 });
+
+it('parses --recover and refuses an unknown class, a missing value or a repeat', () => {
+  expect(parseDriveArgs(['SPEC-009', '--recover', 'test']).recover).toBe('test');
+  expect(parseDriveArgs(['SPEC-009']).recover).toBeUndefined();
+  for (const args of [
+    ['SPEC-009', '--recover'],
+    ['SPEC-009', '--recover', 'nope'],
+    ['SPEC-009', '--recover', 'test', '--recover', 'implementation'],
+  ])
+    expect(() => parseDriveArgs(args)).toThrow(expect.objectContaining({ exitCode: 2 }));
+});
