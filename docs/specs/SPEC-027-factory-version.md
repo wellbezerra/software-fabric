@@ -1,5 +1,5 @@
 ---
-id: SPEC-026
+id: SPEC-027
 title: "Print the factory version"
 milestone: M3
 issue: 87
@@ -12,7 +12,7 @@ deferred_proofs: []
 budget: default
 ---
 
-# SPEC-026: Print the factory version
+# SPEC-027: Print the factory version
 
 ## Objective
 
@@ -20,7 +20,7 @@ budget: default
 
 ## Context
 
-M3, issue #87. This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
+M3, issue #87. It replaces SPEC-026, whose approved Expected files could not be assigned (#91). This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
 
 ## Domain rules
 
@@ -46,7 +46,7 @@ M3, issue #87. This is the first spec delivered end to end by `factory drive` wi
 
 ## Expected files
 
-- `scripts/factory.ts`, `src/version/**`, `README.md`, `docs/**/*.md`
+- `scripts/factory.ts`, `src/version/**`, `README.md`, `docs/*.md`
 - `tests/unit/version/**`, `tests/integration/version/**`, `tests/acceptance/SPEC-026/**` (validator only)
 
 ## Non-goals
