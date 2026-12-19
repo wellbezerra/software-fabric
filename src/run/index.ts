@@ -280,7 +280,13 @@ export async function runCommand(
   }
 
   const factoryBefore = inRoot ? snapshotFactory(root) : null;
-  const outcome: LaunchOutcome = await launcher(spec);
+  let launchError: unknown;
+  let outcome: LaunchOutcome = { exitCode: null, stdout: '', stderr: '', timedOut: false };
+  try {
+    outcome = await launcher(spec);
+  } catch (error) {
+    launchError = error;
+  }
   const endedAt = now();
 
   // In the spec checkout the session shares the factory files: put the ledger back and flag any
@@ -292,8 +298,12 @@ export async function runCommand(
       ledgerNow === null || ledgerBefore === null
         ? ledgerNow !== ledgerBefore
         : !ledgerNow.equals(ledgerBefore);
-    if (ledgerChanged && ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
+    if (ledgerChanged) {
+      if (ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
+      else rmSync(ledgerFile, { force: true });
+    }
   }
+  if (launchError !== undefined) throw launchError;
   const factoryViolations =
     factoryBefore === null
       ? []
@@ -326,7 +336,7 @@ export async function runCommand(
   const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
   let failure: string | null = null;
   if (ledgerChanged)
-    failure = `the session changed the ledger docs/ledger/${id}.jsonl; the original bytes were restored`;
+    failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerBefore === null ? 'the file it created was removed' : 'the original bytes were restored'}`;
   else if (outcome.spawnError)
     failure =
       outcome.spawnError === 'ENOENT'

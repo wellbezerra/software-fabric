@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
-import { clean, head } from '../ledger/git.ts';
+import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { runCommand } from '../run/index.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
@@ -42,6 +44,50 @@ function savedResult(root: string, schemas: SchemaSet, id: string): Packet | nul
   } catch {
     return null;
   }
+}
+
+/** Refuses to submit a saved result of an interrupted or failed session that was not write-checked clean. */
+function refuseTamperedResume(root: string, id: string, tip: string, role: string): void {
+  const refuse = (why: string): never => {
+    throw new LedgerError(`${why}; refusing to submit the saved result`);
+  };
+  const status = spawnSync(
+    'git',
+    ['--no-replace-objects', 'status', '--porcelain', '--ignored', '--untracked-files=all'],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (status.status !== 0) refuse('cannot list the spec checkout changes');
+  const ledger = `docs/ledger/${id}.jsonl`;
+  const dirty = status.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.slice(3))
+    .filter(
+      (path) => !path.startsWith('.factory/') && path !== '.factory/' && !path.startsWith(ledger),
+    );
+  if (dirty.length > 0)
+    refuse(`the spec checkout has uncommitted, untracked or ignored changes: ${dirty.join(', ')}`);
+  const dir = join(root, '.factory/runs', id);
+  const records = exists(dir)
+    ? readdirSync(dir)
+        .filter((name) => name.startsWith(`${tip}-`) && name.endsWith(`-${role}.json`))
+        .sort()
+    : [];
+  const latest = records.at(-1);
+  if (latest === undefined) return;
+  let record: { outcome?: unknown; failure?: unknown; write_violations?: unknown };
+  try {
+    record = JSON.parse(read(join(dir, latest)));
+  } catch {
+    refuse('the latest run record is unreadable');
+    return;
+  }
+  if (
+    record.outcome !== 'ok' ||
+    record.failure !== null ||
+    (Array.isArray(record.write_violations) && record.write_violations.length > 0)
+  )
+    refuse(`the latest run record ${latest} shows a failure or write violations`);
 }
 
 /**
@@ -131,13 +177,7 @@ export async function driveCommand(
         if (plan.kind === 'session') {
           const saved = savedResult(wt, schemas, id);
           if (saved) {
-            try {
-              clean(wt, `docs/ledger/${id}.jsonl`);
-            } catch {
-              throw new LedgerError(
-                'the spec checkout has uncommitted or untracked changes; refusing to submit the saved result',
-              );
-            }
+            refuseTamperedResume(wt, id, tip, saved.role);
             line.tool = saved.rail === 'openai' ? 'codex' : 'claude';
             line.resumed = true;
           } else {

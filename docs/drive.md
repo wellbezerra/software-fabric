@@ -70,8 +70,9 @@ current assignment: a file at the packet `result_path` that validates against `r
 role and model of the packet and was written at the checkout `HEAD`. If it exists, drive submits it
 without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
 so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
-checkout has uncommitted or untracked changes other than the ledger, since the interrupted session was not
-write-checked.
+checkout has uncommitted, untracked or ignored changes outside `.factory/` and the ledger, or when the latest
+run record for the current tip and role shows a failure or write violations. With no run record for the tip
+(an interrupted session), the checkout check alone applies.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.

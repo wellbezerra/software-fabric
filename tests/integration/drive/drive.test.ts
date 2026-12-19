@@ -474,7 +474,45 @@ it('refuses to submit a saved result from a dirty spec checkout', async () => {
   const { calls, launcher } = fakeLauncher();
   const result = await drive([], { launcher });
   expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('uncommitted or untracked');
+  expect(result.stderr).toContain('uncommitted, untracked or ignored');
   expect(calls).toHaveLength(0);
+  expect(states().at(-1)).toBe('implementing');
+});
+
+it('restores the ledger when the launcher rejects after tampering', async () => {
+  fx.approve();
+  const file = join(fx.tree, 'docs/ledger', `${spec}.jsonl`);
+  let original = '';
+  const launcher: Launcher = async (call) => {
+    original = readFileSync(file, 'utf8');
+    writeFileSync(join(call.cwd, 'docs/ledger', `${spec}.jsonl`), `${original}{}\n`);
+    throw new Error('launcher crashed');
+  };
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('launcher crashed');
+  expect(readFileSync(file, 'utf8')).toBe(original);
+});
+
+it.each([
+  ['a rewritten factory file', '.factory/stray.txt'],
+  ['an ignored file outside .factory', 'ignored.log'],
+])('refuses to resume a saved result after %s', async (_name, stray) => {
+  fx.approve();
+  writeFileSync(join(fx.cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n*.log\n');
+  git(fx.cwd, 'add', '-A');
+  git(fx.cwd, '-c', 'user.name=F', '-c', 'user.email=f@e.test', 'commit', '-qm', 'ignore');
+  const inner = fakeLauncher();
+  const launcher: Launcher = async (call) => {
+    writeFileSync(join(call.cwd, stray), 'x\n');
+    return inner.launcher(call);
+  };
+  const first = await drive([], { launcher });
+  expect(first.exitCode).toBe(1);
+  const again = fakeLauncher();
+  const result = await drive([], { launcher: again.launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('refusing to submit the saved result');
+  expect(again.calls).toHaveLength(0);
   expect(states().at(-1)).toBe('implementing');
 });
