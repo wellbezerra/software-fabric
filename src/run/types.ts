@@ -54,6 +54,8 @@ export interface RunOptions {
   exporter?: TraceExporter;
   /** Source of the 4 hex characters of a run record name. Defaults to random bytes; tests inject it. */
   suffix?: () => string;
+  /** Receives the estimated-spend warning at the budget check. Defaults to stderr. */
+  warn?: (text: string) => void;
 }
 
 /** One OTLP/HTTP request: URL, headers (including the bearer header) and JSON body. */

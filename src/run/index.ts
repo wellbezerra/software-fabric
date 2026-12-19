@@ -14,6 +14,7 @@ import {
   blockForBudget,
   budgetReport,
   costUsd,
+  estimatedWarning,
   exhausted,
   exhaustedMessage,
   readPrices,
@@ -260,6 +261,8 @@ export async function runCommand(
   const release = acquireSpecLock(root, id, now);
   try {
     const before = budgetReport(root, schemas, id, state.events);
+    const estimate = estimatedWarning(before);
+    if (estimate) (options.warn ?? console.error)(estimate);
     if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
 
     // Inside the spec checkout of `factory drive` the root is the session directory.

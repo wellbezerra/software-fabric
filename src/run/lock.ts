@@ -1,5 +1,6 @@
 import {
   closeSync,
+  linkSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -83,7 +84,13 @@ export function acquireSpecLock(root: string, id: string, now: () => Date): () =
     }
     const moved = readHolder(aside);
     if (moved?.pid !== holder.pid) {
-      renameSync(aside, file);
+      // link fails with EEXIST instead of overwriting a third contender's lock.
+      try {
+        linkSync(aside, file);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      }
+      rmSync(aside, { force: true });
       throw new LedgerError(`${id}: another run holds the lock ${file}`, 1);
     }
     rmSync(aside, { force: true });

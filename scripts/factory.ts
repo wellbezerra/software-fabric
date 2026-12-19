@@ -17,7 +17,13 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { type BudgetReport, budgetCommand, raise, raiseChallenge } from '../src/budget/index.ts';
+import {
+  type BudgetReport,
+  budgetCommand,
+  estimatedWarning,
+  raise,
+  raiseChallenge,
+} from '../src/budget/index.ts';
 import { loadSchemas, validateText } from '../src/contracts/index.ts';
 import { driveCommand } from '../src/drive/index.ts';
 import { LedgerError, verify } from '../src/ledger/index.ts';
@@ -216,15 +222,8 @@ if (command === 'sync') {
           ? raise(root, schemas, args)
           : raiseChallenge(root, schemas, args);
     if (command === 'budget') {
-      const {
-        estimated_runs: runs,
-        estimated_usd: estimated,
-        unmeasured_run_usd: charge,
-      } = data as BudgetReport;
-      if (runs > 0)
-        console.error(
-          `warning: ${runs} run(s) without a measured cost are charged $${charge} each, $${estimated} estimated`,
-        );
+      const warning = estimatedWarning(data as BudgetReport);
+      if (warning) console.error(warning);
     }
     const syncExit =
       command === 'raise' ? await syncAfterTransition(root, schemas, args[0] ?? '', token) : 0;

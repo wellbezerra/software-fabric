@@ -269,3 +269,10 @@ export function raise(root: string, schemas: SchemaSet, args: string[]): BudgetR
   }
   return budgetReport(root, schemas, id);
 }
+
+/** The stderr warning for estimated runs, or null when every run has a measured cost. */
+export function estimatedWarning(report: BudgetReport): string | null {
+  return report.estimated_runs > 0
+    ? `warning: ${report.estimated_runs} run(s) without a measured cost are charged $${report.unmeasured_run_usd} each, $${report.estimated_usd} estimated`
+    : null;
+}

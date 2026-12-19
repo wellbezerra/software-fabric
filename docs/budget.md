@@ -16,7 +16,7 @@ The ceiling check uses the total.
   `started_at`) from the budget check through writing the run record, so concurrent runs cannot both pass
   the check. A second run refuses with exit 1 naming the lock. A lock whose pid no longer exists
   (`ESRCH`) is reclaimed. An unreadable lock refuses; remove it by hand when no run is active.
-  `factory drive` runs through the same path.
+  `factory drive` runs through the same path. `factory run` and `factory drive` print the same stderr warning at the budget check when the spec has estimated runs. After 8 run-record name collisions the cost is reported in the error but not recorded.
 - `factory run` refuses at spend >= ceiling. When a session reaches it, the ledger gets `blocked` with
   `failure: budget`, `spend_usd`, `ceiling_usd`, and the run exits 1.
 - `factory raise-challenge SPEC-NNN --usd N` prints `budget.v1` (spec, issue, tip, spend_usd, ceiling_usd,

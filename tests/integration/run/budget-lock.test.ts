@@ -242,3 +242,32 @@ it('fails loudly with the record when every name is taken', async () => {
   expect((error as Error).message).toContain('"cost_usd": 0.42');
   expect(existsSync(join(cwd, '.factory/locks', `${spec}.lock`))).toBe(false);
 });
+
+it('warns about estimated spend at the budget check, before the session', async () => {
+  const packet = approveAndNext();
+  const dir = join(cwd, '.factory/runs', spec);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'a-implementer.json'), '{');
+  const warnings: string[] = [];
+  const inner = fake(packet);
+  const order: string[] = [];
+  await runCommand(cwd, schemas, args(), {
+    launcher: async (call) => {
+      order.push(`session after ${warnings.length} warning`);
+      return inner.launcher(call);
+    },
+    env: env(),
+    warn: (text) => warnings.push(text),
+  });
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toMatch(/1 run\(s\).*\$1 each, \$1 estimated/);
+  expect(order).toEqual(['session after 1 warning']);
+  rmSync(join(dir, 'a-implementer.json'));
+  const quiet: string[] = [];
+  await runCommand(cwd, schemas, args(), {
+    ...fake(packet),
+    env: env(),
+    warn: (t) => quiet.push(t),
+  });
+  expect(quiet).toEqual([]);
+});

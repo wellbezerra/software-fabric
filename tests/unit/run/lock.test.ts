@@ -66,3 +66,11 @@ it('does not remove a lock that another run took', () => {
   release();
   expect(existsSync(lockFile())).toBe(true);
 });
+
+it('leaves a live lock written by another run untouched when refusing', () => {
+  mkdirSync(join(root, '.factory/locks'), { recursive: true });
+  const other = JSON.stringify({ pid: process.pid, started_at: 'third' });
+  writeFileSync(lockFile(), other);
+  expect(() => acquireSpecLock(root, 'SPEC-009', clock)).toThrow(/SPEC-009\.lock/);
+  expect(readFileSync(lockFile(), 'utf8')).toBe(other);
+});
