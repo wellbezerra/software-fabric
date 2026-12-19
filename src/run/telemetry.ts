@@ -63,8 +63,8 @@ const WITHHELD = ['LANGWATCH_INGEST_KEY', 'GITHUB_APP_TOKEN', 'GH_TOKEN', 'GITHU
 
 /**
  * Builds the child environment from `base`: drops inherited telemetry variables and credentials,
- * then adds telemetry enablement, the endpoint and the factory resource attributes (including `factory.skill_version` when given) when
- * `endpoint` is set. The ingest key is never added; the headers helper reads it from its file.
+ * then adds telemetry enablement, the endpoint and the factory resource attributes (including
+ * `factory.skill_version` when given) when `endpoint` is set. The ingest key is never added; the headers helper reads it from its file.
  */
 export function childEnvironment(
   base: NodeJS.ProcessEnv,

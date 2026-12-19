@@ -22,7 +22,7 @@ version: 1.0.0
 4. Run `npm run gate:fast` and the tests for your layer until they pass. Fix the cause of a failure;
    never skip, focus or suppress anything (R-01, R-02).
 5. If a check or permission refuses an action, stop and report it; do not work around it (R-17).
-6. Commit with a Conventional Commit in English and no AI attribution (R-06). Do not push or merge.
+6. Commit as R-06 and R-21 require. Do not push or merge.
 7. Write the result file in exactly the format the packet asks for: a JSON object at the result path
    that validates against `result.v1`. Write it last, after the final commit, so `head_sha` is that commit.
 

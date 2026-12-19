@@ -14,8 +14,8 @@ version: 1.0.0
 
 ## Procedure
 
-1. Read the spec and nothing of the implementation. If a path under `src/` is not in the packet
-   reads, do not open it (R-19).
+1. Read the spec only. Never read the implementation (`src/**`, `scripts/**` or non-acceptance
+   tests) (R-19).
 2. Write acceptance tests under `tests/acceptance/SPEC-NNN/`, one per acceptance criterion, asserting
    the proof the criterion names. Use dummy values for secrets, never real ones (R-18).
 3. Run the acceptance tests once and record the first run for each criterion (R-25).

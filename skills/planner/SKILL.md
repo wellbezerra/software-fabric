@@ -15,7 +15,7 @@ version: 1.0.0
 ## Procedure
 
 1. Read the spec, its issue and the neighbouring specs to learn the vocabulary and the limits.
-2. Keep one objective and at most eight acceptance criteria (R-08). Split anything larger.
+2. Keep the spec within the limits of R-08. Split anything larger.
 3. Give every criterion a layer and a proof that an automated check can assert.
 4. List the Expected files as globs; anything the work needs must be there, nothing else (R-16).
 5. Name coupled fixtures and docs that the change drags along.
