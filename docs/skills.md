@@ -25,3 +25,5 @@ other role's skill is included. A missing or invalid skill refuses with exit 1 b
 The run record holds `skill: {name, version, sha256}` (the hash covers the exact file bytes). With
 telemetry on, `factory.skill_version` is a resource attribute for Claude Code and a span attribute for
 the Codex export.
+
+Inside the Claude Code sandbox the gates work as is: the vitest scripts use `--configLoader native` so Vite writes no temp file under `node_modules`, and Biome skips the sandbox placeholders (`.mcp.json`, `.claude`, `.vscode`, `.idea`).

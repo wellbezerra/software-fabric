@@ -191,7 +191,7 @@ it('AC4 passes telemetry to the child and never the key', async () => {
   expect(call.env).toMatchObject({
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
-    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model},factory.skill_version=1.0.0`,
+    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model},factory.skill_version=1.1.0`,
   });
   const settingsFile = call.args[call.args.indexOf('--settings') + 1] as string;
   const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as { otelHeadersHelper: string };

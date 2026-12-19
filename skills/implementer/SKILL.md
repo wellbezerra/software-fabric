@@ -2,7 +2,7 @@
 
 name: implementer
 description: Implement a spec inside its Expected files with unit and integration tests, then report the result.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Implementer
@@ -23,7 +23,16 @@ version: 1.0.0
    never skip, focus or suppress anything (R-01, R-02).
 5. If a check or permission refuses an action, stop and report it; do not work around it (R-17).
 6. Commit as R-06 and R-21 require. Do not push or merge.
-7. Write the result file in exactly the format the packet asks for: a JSON object at the result path
+7. Shell: Bash runs in a sandbox. The factory always allows `npm run <script>`, `node <file>`,
+   `git status|diff|log`, `git add <paths>` and plain `git commit -m "<message>"`. Other single-line
+   commands, such as `grep` or `ls`, are allowed because they run inside the sandbox
+   (autoAllowBashIfSandboxed). Multi-line commands, heredocs, shell redirection into files and
+   `git -c` are refused. Create and change files only with Edit or Write. Add files by path:
+   `git add -A` fails on the sandbox's placeholder files. A refused command never means Bash is
+   unavailable, so use an allowed form instead. Rewriting a refused command in an allowed form is not a
+   workaround; R-17 applies when the action itself is refused, such as a write outside the packet's
+   writes. Always run `npm run gate:fast` before reporting READY. Commit as R-06 requires.
+8. Write the result file in exactly the format the packet asks for: a JSON object at the result path
    that validates against `result.v1`. Write it last, after the final commit, so `head_sha` is that commit.
 
 ## Result

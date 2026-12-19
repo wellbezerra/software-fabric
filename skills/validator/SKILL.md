@@ -2,7 +2,7 @@
 
 name: validator
 description: Write acceptance tests from the spec alone in a blind phase and report a verdict per criterion.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Validator
@@ -22,6 +22,15 @@ version: 1.0.0
 4. For each criterion record its id, its status and its duration. A failure carries the command, the
    exit code and the output as evidence. A deferred criterion carries a reason.
 5. Never edit code to make a test pass. Report the failure instead.
+6. Shell: Bash runs in a sandbox. The factory always allows `npm run <script>`, `node <file>`,
+   `git status|diff|log`, `git add <paths>` and plain `git commit -m "<message>"`. Other single-line
+   commands, such as `grep` or `ls`, are allowed because they run inside the sandbox
+   (autoAllowBashIfSandboxed). Multi-line commands, heredocs, shell redirection into files and
+   `git -c` are refused. Create and change files only with Edit or Write. Add files by path:
+   `git add -A` fails on the sandbox's placeholder files. A refused command never means Bash is
+   unavailable, so use an allowed form instead. Rewriting a refused command in an allowed form is not a
+   workaround; R-17 applies when the action itself is refused, such as a write outside the packet's
+   writes. Always run `npm run gate:fast` before reporting VALIDATED. Commit as R-06 requires.
 
 ## Result
 
