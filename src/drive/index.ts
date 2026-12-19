@@ -11,7 +11,13 @@ import { syncAfterTransition } from '../workflow/project.ts';
 import { armed, exists, read } from '../workflow/repository.ts';
 import { ensureSpecCheckout } from './checkout.ts';
 import { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
-import { type DriveOptions, type DriveOutcome, MAX_STEPS, type StepLine } from './types.ts';
+import {
+  type DriveOptions,
+  type DriveOutcome,
+  MAX_ROUND,
+  MAX_STEPS,
+  type StepLine,
+} from './types.ts';
 
 export { ensureSpecCheckout, specBranch } from './checkout.ts';
 export { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
@@ -116,7 +122,8 @@ export async function driveCommand(
     }
     const wt = ensureSpecCheckout(root, id);
     let publishedTip: string | null = null;
-    let recovering = recover !== undefined;
+    // --recover applies only to the block present when drive starts, never to a later one.
+    let recovering = recover !== undefined && snapshot(wt, id).last.to === 'blocked';
 
     for (;;) {
       const { last, tip, events } = snapshot(wt, id);
@@ -137,10 +144,17 @@ export async function driveCommand(
           });
         return { exitCode: 0, steps };
       }
-      if (plan.kind === 'blocked' && recovering && recover) {
+      if (plan.kind === 'blocked' && recovering && recover && last.failure !== 'budget') {
         recovering = false;
-        plan = { kind: 'session', role: recover === 'test' ? 'validator' : 'implementer' };
-        recoveryStep = true;
+        // Either class leads to validation round fullRound + 1; the third does not start.
+        plan =
+          fullRound + 1 >= MAX_ROUND
+            ? {
+                kind: 'stuck',
+                message: `${id} is not converging: ${fullRound} validation rounds failed; recovering would lead to round ${fullRound + 1}, the third; stopping before the recovery starts`,
+              }
+            : { kind: 'session', role: recover === 'test' ? 'validator' : 'implementer' };
+        recoveryStep = plan.kind === 'session';
       }
       if (plan.kind === 'owner-gate') return stop(`${id} is awaiting_owner_approval`);
       if (plan.kind === 'blocked' || plan.kind === 'stuck') return stop(plan.message);

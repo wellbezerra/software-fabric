@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { verifyHistory } from '../../../src/ledger/index.ts';
@@ -129,4 +129,59 @@ it('AC7 refuses an unknown class or a missing value with exit 2', async () => {
   await expect(drive(['--recover', 'test', '--recover', 'test'])).rejects.toMatchObject({
     exitCode: 2,
   });
+});
+
+/** Two failed full-gate rounds: the first rejected, the second rejected after a test recovery. */
+async function twoRejectedRounds() {
+  await blockedByValidation();
+  const { launcher } = fakeLauncher({
+    validator: (call, packet) => {
+      writeFileSync(join(call.cwd, 'tests/acceptance', spec, 'again.txt'), 'x\n');
+      commitAll(call.cwd, 'acceptance');
+      return rejected(call, packet);
+    },
+  });
+  mkdirSync(join(fx.tree, 'tests/acceptance', spec), { recursive: true });
+  await drive(['--recover', 'test', '--rail', 'validator=openai'], { launcher });
+  expect(events().at(-1)?.to).toBe('blocked');
+  expect(events().filter((event) => event.gate === 'gate:full')).toHaveLength(2);
+}
+
+it('stops before a recovery that would start round 3', async () => {
+  for (const kind of ['test', 'implementation']) {
+    await twoRejectedRounds();
+    const { calls, launcher } = fakeLauncher();
+    const ledger = JSON.stringify(events());
+    const run = await drive(['--recover', kind, '--rail', 'validator=claude'], { launcher });
+    expect(run.exitCode).toBe(1);
+    expect(run.lines).toEqual([]);
+    expect(run.stderr).toContain('not converging');
+    expect(calls).toEqual([]);
+    expect(JSON.stringify(events())).toBe(ledger);
+    fx.cleanup();
+    fx = makeFixture();
+  }
+});
+
+it('applies --recover only to the block present at start', async () => {
+  fx.approve();
+  const { calls, launcher } = fakeLauncher({ validator: rejected });
+  const run = await drive(['--recover', 'test'], { launcher });
+  expect(run.exitCode).toBe(1);
+  expect(calls.map((call) => call.role)).toEqual(['implementer', 'validator']);
+  expect(events().at(-1)?.to).toBe('blocked');
+  expect(events().some((event) => event.from === 'blocked')).toBe(false);
+});
+
+it('refuses --recover on a budget block before any step line', async () => {
+  fx.approve();
+  const { launcher } = fakeLauncher({}, 100000);
+  await drive([], { launcher });
+  expect(events().at(-1)).toMatchObject({ to: 'blocked', failure: 'budget' });
+  const second = fakeLauncher();
+  const run = await drive(['--recover', 'test'], { launcher: second.launcher });
+  expect(run.exitCode).toBe(1);
+  expect(run.lines).toEqual([]);
+  expect(run.stderr).toContain('budget');
+  expect(second.calls).toEqual([]);
 });
