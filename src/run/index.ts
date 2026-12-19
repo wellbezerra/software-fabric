@@ -37,7 +37,13 @@ import type {
   TraceExporter,
   WorkRole,
 } from './types.ts';
-import { changedSince, headOf, prepareWorktree, snapshotIgnored } from './worktree.ts';
+import {
+  changedSince,
+  headOf,
+  isSpecWorktree,
+  prepareWorktree,
+  snapshotIgnored,
+} from './worktree.ts';
 
 export { buildCodexArgs, parseCodexStream } from './codex.ts';
 export { buildTraceRequest, defaultExporter } from './export.ts';
@@ -206,7 +212,12 @@ export async function runCommand(
   const before = budgetReport(root, schemas, id, state.events);
   if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
 
+  // Inside the spec checkout of `factory drive` the root is the session directory.
+  const inRoot = isSpecWorktree(root, id);
+  const ledgerFile = join(root, 'docs/ledger', `${id}.jsonl`);
+  const ledgerBefore = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
   const worktree = (() => {
+    if (inRoot) return root;
     try {
       return prepareWorktree(root, id, packet.base_sha);
     } catch (error) {
@@ -278,8 +289,18 @@ export async function runCommand(
         : changedSince(worktree, headBefore, ignoredBefore);
     if (changed === null) listingFailed = true;
     else
-      violations = changed.filter((path) => !packet.writes.some((glob) => matchesGlob(path, glob)));
+      violations = changed.filter(
+        (path) =>
+          !(inRoot && (path.startsWith('.factory/') || path === `docs/ledger/${id}.jsonl`)) &&
+          !packet.writes.some((glob) => matchesGlob(path, glob)),
+      );
   }
+  const ledgerNow = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+  const ledgerChanged =
+    inRoot &&
+    (ledgerNow === null || ledgerBefore === null
+      ? ledgerNow !== ledgerBefore
+      : !ledgerNow.equals(ledgerBefore));
   const result = resultState(schemas, resultFile);
   const doc = codex ? undefined : claudeDocument(outcome.stdout);
   const usage = (doc?.usage ?? {}) as Record<string, unknown>;
@@ -295,6 +316,7 @@ export async function runCommand(
         : `cannot start ${tool} (${outcome.spawnError})`;
   else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
   else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
+  else if (ledgerChanged) failure = 'the session changed the ledger';
   else if (listingFailed) failure = 'cannot list the changes in the worktree';
   else if (violations.length > 0)
     failure = `changes outside the packet writes: ${violations.join(', ')}`;

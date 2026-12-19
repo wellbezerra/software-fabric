@@ -1,11 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { LedgerError } from '../ledger/index.ts';
 import { exists } from '../workflow/repository.ts';
 
 function git(cwd: string, args: string[]) {
   return spawnSync('git', ['--no-replace-objects', ...args], { cwd, encoding: 'utf8' });
+}
+
+/** True when `root` is the spec checkout `.factory/worktrees/<id>` made by `factory drive`. */
+export function isSpecWorktree(root: string, id: string): boolean {
+  const parts = resolve(root).split(sep);
+  return parts.at(-1) === id && parts.at(-2) === 'worktrees' && parts.at(-3) === '.factory';
 }
 
 /**
