@@ -1,0 +1,71 @@
+# Drive a spec to develop
+
+`node scripts/factory.ts drive SPEC-NNN [--rail <role>=<rail>]...` loops assignment, headless run and
+submission, then publish and merge, until the spec is merged into `develop` or a stop. It needs an armed
+factory and never approves, raises a budget, merges into `main` or force pushes.
+
+## Spec checkout
+
+- Drive works in `.factory/worktrees/SPEC-NNN` on branch `spec/NNN-<slug>`; the slug is the spec file name
+  without `SPEC-NNN-` and `.md`.
+- First use: the checkout is created from `HEAD` of the main checkout and the verified ledger is copied
+  into it. After that the checkout ledger is authoritative.
+- Drive refuses (exit 1) when the main ledger is not a byte prefix of the checkout ledger, or when the
+  checkout is not a worktree on that branch. The main checkout files, branch and ledger are never written.
+- Every `next`, `run`, `submit`, `publish`, `merge` and `sync` step uses the checkout as the factory root,
+  so the commits made there are the delivery. When the root is `.factory/worktrees/SPEC-NNN`, `factory run`
+  uses the root itself as the session directory. The write policy still applies; the factory ignores
+  `.factory/` and the spec ledger in that listing, and a session that changes the ledger fails.
+
+## Steps
+
+| Ledger state                  | Step                                           |
+| ----------------------------- | ---------------------------------------------- |
+| `draft`                       | stop, exit 0, `awaiting_owner_approval`        |
+| `approved`, `implementing`    | implementer                                    |
+| `validating`                  | validator                                      |
+| `reviewing`                   | `publish`, then pr-reviewer                    |
+| `awaiting_merge`              | `merge`                                        |
+| `merged`                      | stop, exit 0                                   |
+| `blocked`                     | stop, exit 1, naming the failure               |
+
+A role step is `next`, `run` and `submit`. The rail of a role comes from `--rail <role>=<rail>` (roles
+`implementer`, `validator`, `pr-reviewer`; rails `claude` or `openai`) or else the `models.yaml` default,
+and a stored assignment keeps its rail. `claude` runs Claude Code, `openai` runs Codex. The independence
+checks of `next` and `submit` apply unchanged, so a validator or pr-reviewer on the implementer's model
+refuses.
+
+## Output
+
+One JSON line per step on stdout, diagnostics on stderr:
+
+```json
+{"spec":"SPEC-009","step":"validator","role":"validator","tool":"claude","state_before":"validating","state_after":"reviewing","exit_code":0}
+```
+
+`publish` and `merge` have role `orchestrator` and tool `factory`. `resumed: true` marks a saved result
+submitted without a session, and `failure` the reason of a failed step. A stop that comes from the ledger
+state alone (an owner gate aside) prints only on stderr; a run that starts on a merged spec prints one
+`merged` line.
+
+## Stops and exit codes
+
+- `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Drive
+  never recovers a block: after the recovery action (`factory submit --failure ...`, or the owner raising
+  the budget) rerun drive.
+- Not converging, exit 1: before the validator starts when the validation round of the ledger is the third
+  (rounds count full-gate attempts, including those after a PR review requested changes), and before the
+  21st step of one invocation.
+- A failed session, a refused step or a failed Project sync stops with exit 1.
+- Exit 0 at `merged` or the owner gate, 1 on any stop or refusal, 2 on invalid usage.
+
+## Resume
+
+A rerun continues from the ledger state. Before assigning a role, drive looks for the saved result of the
+current assignment: a file at the packet `result_path` that validates against `result.v1`, names the spec,
+role and model of the packet and was written at the checkout `HEAD`. If it exists, drive submits it
+without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
+so no event is written twice.
+
+Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
+GitHub transport, the step limit and Project sync are injectable for offline tests.

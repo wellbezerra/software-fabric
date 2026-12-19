@@ -7,7 +7,8 @@ digest, the current packet, the same role and a matching rail: `claude` for `--t
 ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
-  descends from it; clean but unrelated moves to it, dirty refuses.
+  descends from it; clean but unrelated moves to it, dirty refuses. When the root already is that
+  directory (the spec checkout of `factory drive`, see `docs/drive.md`), it is the session directory.
 - Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt

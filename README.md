@@ -49,6 +49,7 @@ Test layers and the time limit per case:
 - [Contracts, specs, models and ledger verification](docs/contracts.md)
 - [Local workflow](docs/workflow.md)
 - [Run an assignment headless](docs/run.md)
+- [Drive a spec to develop](docs/drive.md)
 - [Role skills](docs/skills.md)
 - [Cost ceiling](docs/budget.md)
 - [Deliver a validated spec](docs/delivery.md)
