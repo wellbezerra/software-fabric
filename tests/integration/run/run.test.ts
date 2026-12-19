@@ -420,3 +420,17 @@ it('quarantines an invalid result when the launcher throws', async () => {
   expect(existsSync(join(cwd, packet.result_path))).toBe(false);
   expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
 });
+
+it('notes the quarantine when the launcher throws a non-Error value', async () => {
+  const packet = approveAndNext();
+  const launcher: Launcher = async () => {
+    mkdirSync(join(cwd, packet.result_path, '..'), { recursive: true });
+    writeFileSync(join(cwd, packet.result_path), '{"schema":"result.v1"}');
+    throw 'launcher crashed as a string';
+  };
+  await expect(runCommand(cwd, schemas, args(), { launcher, env: env() })).rejects.toThrow(
+    /launcher crashed as a string.*does not validate.*quarantined/,
+  );
+  expect(existsSync(join(cwd, packet.result_path))).toBe(false);
+  expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
+});

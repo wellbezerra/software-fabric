@@ -426,8 +426,11 @@ export async function runCommand(
       renameSync(resultFile, join(quarantine, `${base}.json`));
     }
     if (launchError !== undefined) {
-      if (problem !== null && launchError instanceof Error)
-        launchError.message = `${launchError.message}; ${problem}; the result was quarantined`;
+      if (problem !== null) {
+        const note = `${problem}; the result was quarantined`;
+        if (launchError instanceof Error) launchError.message = `${launchError.message}; ${note}`;
+        else throw new Error(`${String(launchError)}; ${note}`);
+      }
       throw launchError;
     }
     const doc = codex ? undefined : claudeDocument(outcome.stdout);
