@@ -2,7 +2,13 @@ import { join, matchesGlob } from 'node:path';
 import { approve, challenge } from '../approval/index.ts';
 import type { SchemaSet } from '../contracts/index.ts';
 import { acceptanceOnly, head } from '../ledger/git.ts';
-import { LedgerError, transition, verifyHistory } from '../ledger/index.ts';
+import {
+  LedgerError,
+  type LedgerEvent,
+  recoverTransition,
+  transition,
+  verifyHistory,
+} from '../ledger/index.ts';
 import { checkResultIndependence, type ModelResult } from '../models/index.ts';
 import {
   checkPacket,
@@ -11,6 +17,8 @@ import {
   makePacket,
   packetPath,
   type Rail,
+  type Recovery,
+  recoveryProblem,
   roleFor,
   savePacket,
 } from './assignment.ts';
@@ -63,7 +71,11 @@ function status(root: string, id: string) {
   };
 }
 
-function requireIndependent(events: ReturnType<typeof snapshot>['events'], result: ModelResult) {
+function requireIndependent(
+  events: ReturnType<typeof snapshot>['events'],
+  result: ModelResult,
+  recover?: Recovery,
+) {
   if (result.role === 'implementer') return;
   const implementation = events.findLast(
     (event) => event.from === 'implementing' && event.to === 'validating',
@@ -71,6 +83,14 @@ function requireIndependent(events: ReturnType<typeof snapshot>['events'], resul
   if (!implementation) throw new LedgerError('no verified implementer for assignment');
   const problems = checkResultIndependence(implementation, result);
   if (problems.length > 0) throw new LedgerError(problems.join('\n'));
+  if (recover === 'test') {
+    // Earlier validators are the models of every ledger event a validator wrote.
+    const earlier = events.find(
+      (event) => event.role === 'validator' && event.model === result.model,
+    );
+    if (earlier)
+      throw new LedgerError(`recovery validator used an earlier validator's model ${result.model}`);
+  }
 }
 
 export function requireApprovedScope(
@@ -82,18 +102,22 @@ export function requireApprovedScope(
     throw new LedgerError('current spec does not match the approved scope');
 }
 
-function next(root: string, schemas: SchemaSet, id: string, rail?: Rail) {
+function next(root: string, schemas: SchemaSet, id: string, rail?: Rail, recover?: Recovery) {
   const spec = readSpec(root, schemas, id);
   let { events, tip, last } = snapshot(root, id);
   requireApprovedScope(events, spec.digest);
-  const role = roleFor(last);
+  if (recover) {
+    const problem = recoveryProblem(last, recover);
+    if (problem) throw new LedgerError(problem);
+  }
+  const role = roleFor(last, recover);
   const sha = head(root);
   if (role !== 'implementer' && last.sha !== sha) throw new LedgerError('assignment HEAD changed');
 
   let path = packetPath(root, id, tip);
   const existing = exists(path) ? loadPacket(schemas, path) : undefined;
-  const packet = makePacket(root, schemas, spec, last, tip, sha, rail ?? existing?.rail);
-  requireIndependent(events, packet);
+  const packet = makePacket(root, schemas, spec, last, tip, sha, rail ?? existing?.rail, recover);
+  requireIndependent(events, packet, recover);
   if (existing) {
     if (last.to === 'approved') throw new LedgerError('conflicting assignment on approval');
     checkPacket(existing, packet);
@@ -138,9 +162,15 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
   const { events, last, tip } = snapshot(root, id);
   requireApprovedScope(events, spec.digest);
   if (last.to === 'approved') throw new LedgerError('no active assignment');
-  const role = roleFor(last);
+  if (last.to === 'blocked' && !exists(packetPath(root, id, tip)))
+    throw new LedgerError('cannot assign work in blocked; start a recovery with next --recover');
   const packet = loadPacket(schemas, packetPath(root, id, tip));
-  checkPacket(packet, makePacket(root, schemas, spec, last, tip, packet.base_sha, packet.rail));
+  const recover = packet.recover;
+  const role = roleFor(last, recover);
+  checkPacket(
+    packet,
+    makePacket(root, schemas, spec, last, tip, packet.base_sha, packet.rail, recover),
+  );
   if (failure && role !== 'validator')
     throw new LedgerError('--failure requires a validator result', 2);
 
@@ -157,8 +187,13 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
     result.head_sha !== sha
   )
     throw new LedgerError('result does not match assignment, model or current HEAD');
-  requireIndependent(events, result);
+  requireIndependent(events, result, recover);
 
+  if (recover === 'test') {
+    if (sha === last.sha) throw new LedgerError('test recovery must move HEAD');
+    if (!acceptanceOnly(root, id, packet.base_sha, sha))
+      throw new LedgerError(`test recovery may change only ${acceptance}/${id}`);
+  }
   if (role === 'implementer') {
     implementationChanges(root, packet.base_sha, result, packet.writes);
   } else {
@@ -183,18 +218,32 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
         : result.verdict === 'APPROVED'
           ? 'awaiting_merge'
           : 'implementing';
-  const event = transition(
-    root,
-    {
-      spec: id,
-      issue: spec.issue,
-      prev: tip,
-      to,
-      result,
-      ...(failure ? { failure } : {}),
-    },
-    (digest, history) => requireApprovedScope(history, digest),
-  );
+  const outcome = {
+    spec: id,
+    issue: spec.issue,
+    to,
+    result,
+    ...(failure ? { failure } : {}),
+  } as const;
+  const check = (digest: string, history: typeof events) => requireApprovedScope(history, digest);
+  const event = recover
+    ? (recoverTransition(
+        root,
+        {
+          spec: id,
+          issue: spec.issue,
+          prev: tip,
+          to: recover === 'test' ? 'validating' : 'implementing',
+          ...(recover === 'test'
+            ? { failure: 'test' as const, validatorAssignment: tip }
+            : last.from === 'implementing'
+              ? {}
+              : { failure: 'implementation' as const }),
+        },
+        outcome,
+        check,
+      ).at(-1) as LedgerEvent)
+    : transition(root, { ...outcome, prev: tip }, check);
   return { data: status(root, id), exitCode: event.to === 'blocked' ? 1 : 0 };
 }
 
@@ -235,10 +284,14 @@ export function workflow(root: string, schemas: SchemaSet, command: Command, arg
     return { data: status(root, id), exitCode: 0 };
   }
   if (command === 'next') {
-    const rail = options(rest, ['--rail']).get('--rail');
+    const values = options(rest, ['--rail', '--recover']);
+    const rail = values.get('--rail');
     if (rail !== undefined && rail !== 'claude' && rail !== 'openai')
       throw new LedgerError('--rail must be claude or openai', 2);
-    return { data: next(root, schemas, id, rail), exitCode: 0 };
+    const recover = values.get('--recover');
+    if (recover !== undefined && recover !== 'test' && recover !== 'implementation')
+      throw new LedgerError('--recover must be test or implementation', 2);
+    return { data: next(root, schemas, id, rail, recover), exitCode: 0 };
   }
   const failure = options(rest, ['--failure']).get('--failure');
   if (failure !== undefined && failure !== 'implementation' && failure !== 'test')

@@ -47,6 +47,26 @@ the exact delivery SHA. A blocked outcome records the attempt and exits 1. Use
 `submit SPEC-NNN --failure implementation` or `--failure test` to classify a
 blocked validation.
 
+## Recover a blocked spec
+
+A blocked spec resumes only through `next --recover test|implementation [--rail <rail>]`; without
+`--recover`, `next` and `submit` refuse in `blocked`, and `--recover` is refused in any other state.
+The class must match the block: a budget block is refused (only an owner raise recovers it); a block
+classified `test` or `implementation` accepts only that class; an unclassified block from `validating`
+accepts either; a block from `implementing` accepts only `implementation`.
+
+- `--recover test` issues a validator packet that writes only `tests/acceptance/SPEC-NNN/**`. Its model
+  must differ from the implementer's and from every earlier validator of the spec (each ledger event
+  written by a validator), checked at issue and at submit. The delivery must change only the acceptance
+  directory and move HEAD.
+- `--recover implementation` issues an implementer packet with the spec's Expected files and the normal
+  write checks.
+- The packet carries `recover`. Plain `submit` then appends two events in one locked write: the recovery
+  transition (`blocked` to `validating` with a fresh validator assignment, the delivered HEAD and the next
+  round, or `blocked` to `implementing`) and the normal outcome with its gate. If the second event
+  cannot be written, neither is.
+- `--recover` without a value or with an unknown class exits 2.
+
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to
 stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
 required inputs.

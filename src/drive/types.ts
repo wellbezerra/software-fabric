@@ -1,6 +1,6 @@
 import type { DeliveryTransport } from '../github/index.ts';
 import type { Launcher, TraceExporter } from '../run/types.ts';
-import type { WorkRole } from '../workflow/assignment.ts';
+import type { Recovery, WorkRole } from '../workflow/assignment.ts';
 
 export type Rail = 'claude' | 'openai';
 
@@ -48,6 +48,8 @@ export interface DriveOutcome {
 export interface DriveArgs {
   id: string;
   rails: Map<WorkRole, Rail>;
+  /** The recovery class chosen by the owner of the run; never inferred. */
+  recover?: Recovery;
 }
 
 /** Steps one invocation may start. */

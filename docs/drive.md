@@ -1,6 +1,6 @@
 # Drive a spec to develop
 
-`node scripts/factory.ts drive SPEC-NNN [--rail <role>=<rail>]...` loops assignment, headless run and
+`node scripts/factory.ts drive SPEC-NNN [--recover test|implementation] [--rail <role>=<rail>]...` loops assignment, headless run and
 submission, then publish and merge, until the spec is merged into `develop` or a stop. It needs an armed
 factory and never approves, raises a budget, merges into `main` or force pushes.
 
@@ -30,7 +30,7 @@ factory and never approves, raises a budget, merges into `main` or force pushes.
 | `reviewing`                   | `publish`, then pr-reviewer                    |
 | `awaiting_merge`              | `merge`                                        |
 | `merged`                      | stop, exit 0                                   |
-| `blocked`                     | stop, exit 1, naming the failure               |
+| `blocked`                     | stop, exit 1, naming the failure; one recovery step with `--recover` |
 
 A role step is `next`, `run` and `submit`. The rail of a role comes from `--rail <role>=<rail>` (roles
 `implementer`, `validator`, `pr-reviewer`; rails `claude` or `openai`) or else the `models.yaml` default,
@@ -53,9 +53,12 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
 
 ## Stops and exit codes
 
-- `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Recovering
-  a block is outside drive: from `blocked`, `next` and `submit` refuse ("cannot assign work in blocked"), and
-  drive never moves out of it.
+- `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Without
+  `--recover`, drive never moves out of it and starts no session. With `--recover test|implementation` it runs
+  one recovery step from `blocked` (`next --recover`, the session of the validator or implementer, `submit`;
+  see docs/workflow.md) and then the normal loop; if that step ends blocked again, drive stops. Drive never
+  picks the class itself, and a budget block is still recovered only by the owner raise. A bad class or a
+  missing value exits 2.
 - Not converging, exit 1: before any role step whose delivery would start validation round 3, that is, before
   the implementer when two full-gate rounds are already recorded, and before the validator of a round 3. A
   round advances when a PR review requests changes (reviewing, implementing, validating again), which is how

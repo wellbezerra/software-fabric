@@ -81,7 +81,7 @@ export async function driveCommand(
   args: string[],
   options: DriveOptions = {},
 ): Promise<DriveOutcome> {
-  const { id, rails } = parseDriveArgs(args);
+  const { id, rails, recover } = parseDriveArgs(args);
   const out = options.stdout ?? ((text: string) => void process.stdout.write(text));
   const err = options.stderr ?? ((text: string) => void console.error(text));
   const sync =
@@ -116,11 +116,13 @@ export async function driveCommand(
     }
     const wt = ensureSpecCheckout(root, id);
     let publishedTip: string | null = null;
+    let recovering = recover !== undefined;
 
     for (;;) {
       const { last, tip, events } = snapshot(wt, id);
       const fullRound = events.findLast((event) => event.gate === 'gate:full')?.round ?? 0;
       const before = last.to;
+      let recoveryStep = false;
       let plan = planStep(last, publishedTip === tip, fullRound);
       if (plan.kind === 'done') {
         if (steps.length === 0)
@@ -134,6 +136,11 @@ export async function driveCommand(
             exit_code: 0,
           });
         return { exitCode: 0, steps };
+      }
+      if (plan.kind === 'blocked' && recovering && recover) {
+        recovering = false;
+        plan = { kind: 'session', role: recover === 'test' ? 'validator' : 'implementer' };
+        recoveryStep = true;
       }
       if (plan.kind === 'owner-gate') return stop(`${id} is awaiting_owner_approval`);
       if (plan.kind === 'blocked' || plan.kind === 'stuck') return stop(plan.message);
@@ -161,8 +168,11 @@ export async function driveCommand(
             line.resumed = true;
           } else {
             const rail = rails.get(plan.role);
-            const packet = workflow(wt, schemas, 'next', [id, ...(rail ? ['--rail', rail] : [])])
-              .data as Packet;
+            const packet = workflow(wt, schemas, 'next', [
+              id,
+              ...(recoveryStep && recover ? ['--recover', recover] : []),
+              ...(rail ? ['--rail', rail] : []),
+            ]).data as Packet;
             const tool = packet.rail === 'openai' ? 'codex' : 'claude';
             line.tool = tool;
             const run = await runCommand(wt, schemas, [plan.role, id, '--tool', tool], {
