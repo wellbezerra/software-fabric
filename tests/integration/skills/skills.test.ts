@@ -59,6 +59,22 @@ it('AC2 reports a missing skill', () => {
   expect(out.stderr).toMatch(/skill validator: .*does not exist/);
 });
 
+it('AC7 names the problem before the usage line', () => {
+  const cases: [string[], string][] = [
+    [['bogus'], 'unknown subcommand: bogus'],
+    [['lint'], 'unknown subcommand: lint'],
+    [['check', 'extra-arg'], 'unexpected argument: extra-arg'],
+    [['check', '--unknown-flag'], 'unknown option: --unknown-flag'],
+    [['check', '--dir'], '--dir needs a path'],
+  ];
+  for (const [args, line] of cases) {
+    const out = run(args);
+    expect(out.status).toBe(2);
+    expect(out.stderr.split('\n')[0]).toBe(line);
+    expect(out.stderr).toMatch(/usage: factory.ts skills check/);
+  }
+});
+
 it('AC7 refuses unknown subcommands and extra arguments with exit 2', () => {
   for (const args of [
     [],

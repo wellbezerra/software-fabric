@@ -92,17 +92,25 @@ function modelsCommand(args: string[]): void {
 
 function skillsCommand(args: string[]): never {
   const usage = 'usage: factory.ts skills check [--dir <path>]';
+  const refuse = (problem: string): never => {
+    console.error(`${problem}\n${usage}`);
+    process.exit(2);
+  };
   const [sub, ...rest] = args;
-  const dirFlag = rest[0] === '--dir';
-  if (sub !== 'check' || rest.length > 2 || (rest.length > 0 && !dirFlag)) {
-    console.error(usage);
-    process.exit(2);
+  if (sub === undefined) refuse('missing subcommand');
+  if (sub !== 'check') refuse(`unknown subcommand: ${sub}`);
+  let dir = 'skills';
+  for (let i = 0; i < rest.length; i++) {
+    const item = rest[i] as string;
+    if (item === '--dir') {
+      const value = rest[i + 1];
+      if (value === undefined || value.startsWith('--')) refuse('--dir needs a path');
+      dir = value as string;
+      i++;
+    } else if (item.startsWith('--')) refuse(`unknown option: ${item}`);
+    else refuse(`unexpected argument: ${item}`);
   }
-  if (dirFlag && (rest.length !== 2 || (rest[1] ?? '').startsWith('--'))) {
-    console.error(usage);
-    process.exit(2);
-  }
-  const problems = checkSkills(dirFlag ? (rest[1] as string) : 'skills');
+  const problems = checkSkills(dir);
   for (const problem of problems) console.error(formatProblem(problem));
   process.exit(problems.length > 0 ? 1 : 0);
 }
