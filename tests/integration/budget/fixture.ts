@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +48,7 @@ export function makeFixture(front: Front = {}, config = 'armed: true\n'): Fixtur
     readFileSync(join(root, 'docs/specs/TEMPLATE.md')),
   );
   writeFileSync(join(cwd, 'models.yaml'), readFileSync(join(root, 'models.yaml')));
+  cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), config);
   writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
   git(cwd, 'init', '-q', '-b', 'fixture');

@@ -68,10 +68,16 @@ export function buildSettings(
   return settings;
 }
 
-/** Builds the prompt from the packet only: spec path, role, reads, writes and result path. */
-export function buildPrompt(packet: Packet, resultFile: string): string {
+/**
+ * Builds the prompt: the role skill body first, then the packet data (spec path, role, reads,
+ * writes and result path).
+ */
+export function buildPrompt(packet: Packet, resultFile: string, skillBody: string): string {
   const list = (items: string[]) => (items.length > 0 ? items.map((i) => `- ${i}`) : ['- (none)']);
   return [
+    skillBody.trimEnd(),
+    '',
+    '---',
     `Role: ${packet.role}`,
     `Spec: ${packet.reads[0] ?? packet.spec}`,
     'Reads:',

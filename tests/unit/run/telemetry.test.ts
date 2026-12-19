@@ -36,6 +36,14 @@ it('adds the telemetry variables only when on and drops inherited ones', () => {
   expect(on.LANGWATCH_INGEST_KEY).toBeUndefined();
 });
 
+it('adds the skill version resource attribute when given', () => {
+  const on = childEnvironment({ PATH: '/bin' }, 'https://lw.example.test', {
+    ...labels,
+    skillVersion: '1.2.3',
+  });
+  expect(on.OTEL_RESOURCE_ATTRIBUTES).toMatch(/,factory\.skill_version=1\.2\.3$/);
+});
+
 it('encodes attributes and builds bearer headers', () => {
   expect(encodeAttribute('a b/é')).toBe('a%20b%2F%C3%A9');
   expect(bearerHeaders('launcher-supplied-value-123\n')).toEqual({

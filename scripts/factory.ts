@@ -11,6 +11,7 @@
 // node scripts/factory.ts check [<file>...]
 // node scripts/factory.ts models check [--file <path>]
 // node scripts/factory.ts models get <role> [--rail <rail>]
+// node scripts/factory.ts skills check [--dir <path>]
 // node scripts/factory.ts independence <implementer-result> <other-result>...
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -26,6 +27,7 @@ import {
 } from '../src/models/index.ts';
 import { releaseCommand } from '../src/release/command.ts';
 import { runCommand } from '../src/run/index.ts';
+import { checkSkills, formatProblem } from '../src/skills/index.ts';
 import { checkSpec } from '../src/specs/index.ts';
 import { deliveryCommand } from '../src/workflow/delivery.ts';
 import { workflow } from '../src/workflow/index.ts';
@@ -86,6 +88,31 @@ function modelsCommand(args: string[]): void {
   }
   console.log(model);
   process.exit(0);
+}
+
+function skillsCommand(args: string[]): never {
+  const usage = 'usage: factory.ts skills check [--dir <path>]';
+  const refuse = (problem: string): never => {
+    console.error(`${problem}\n${usage}`);
+    process.exit(2);
+  };
+  const [sub, ...rest] = args;
+  if (sub === undefined) refuse('missing subcommand');
+  if (sub !== 'check') refuse(`unknown subcommand: ${sub}`);
+  let dir = 'skills';
+  for (let i = 0; i < rest.length; i++) {
+    const item = rest[i] as string;
+    if (item === '--dir') {
+      const value = rest[i + 1];
+      if (value === undefined || value.startsWith('--')) refuse('--dir needs a path');
+      dir = value as string;
+      i++;
+    } else if (item.startsWith('--')) refuse(`unknown option: ${item}`);
+    else refuse(`unexpected argument: ${item}`);
+  }
+  const problems = checkSkills(dir);
+  for (const problem of problems) console.error(formatProblem(problem));
+  process.exit(problems.length > 0 ? 1 : 0);
 }
 
 function independenceCommand(args: string[]): void {
@@ -226,13 +253,14 @@ if (command === 'sync') {
   }
 } else if (command === 'ledger') ledgerCommand(args);
 else if (command === 'models') modelsCommand(args);
+else if (command === 'skills') skillsCommand(args);
 else if (command === 'independence') independenceCommand(args);
 else runContractCommand(command, args);
 
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | release prepare|finalize vX.Y.Z',
+      'usage: factory.ts validate <file>... | check [<file>...] | skills check [--dir <path>] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next ... | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | release prepare|finalize vX.Y.Z',
     );
     process.exit(2);
   }

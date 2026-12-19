@@ -11,19 +11,19 @@ ledger only to block on the cost ceiling.
 - Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
-  holds packet data only; the result goes to `<repo>/<result_path>`.
+  holds the role skill (see `docs/skills.md`) and packet data; the result goes to `<repo>/<result_path>`.
 - Sandbox: the settings enable Claude Code's OS sandbox (`failIfUnavailable`, no network, no
   unsandboxed commands), so `node` and `npm` cannot bypass the denials. It needs bubblewrap and
   socat on Linux, or the run fails.
 - Telemetry: on when `LANGWATCH_OTEL_ENDPOINT` is an http(s) URL, off when unset or blank. The child gets
   `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
-  `OTEL_RESOURCE_ATTRIBUTES` (`factory.spec|role|tool|model`). `scripts/otel-headers.ts`
+  `OTEL_RESOURCE_ATTRIBUTES` (`factory.spec|role|tool|model|skill_version`). `scripts/otel-headers.ts`
   (`otelHeadersHelper`) prints the bearer from `LANGWATCH_INGEST_KEY_FILE` (default
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
   else `{}`. The key never appears in arguments, environment, records or output.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
-  `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`,
+  `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`, `skill`,
   `result_exists`, `result_valid`; `tool` is `claude` or `codex`.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage.
 - Write policy (both tools): after the session the factory lists the paths changed in the worktree since

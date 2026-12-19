@@ -63,13 +63,13 @@ const WITHHELD = ['LANGWATCH_INGEST_KEY', 'GITHUB_APP_TOKEN', 'GH_TOKEN', 'GITHU
 
 /**
  * Builds the child environment from `base`: drops inherited telemetry variables and credentials,
- * then adds telemetry enablement, the endpoint and the four factory resource attributes when
- * `endpoint` is set. The ingest key is never added; the headers helper reads it from its file.
+ * then adds telemetry enablement, the endpoint and the factory resource attributes (including
+ * `factory.skill_version` when given) when `endpoint` is set. The ingest key is never added; the headers helper reads it from its file.
  */
 export function childEnvironment(
   base: NodeJS.ProcessEnv,
   endpoint: string | null,
-  labels: { spec: string; role: string; tool: string; model: string },
+  labels: { spec: string; role: string; tool: string; model: string; skillVersion?: string },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(base)) {
@@ -86,6 +86,7 @@ export function childEnvironment(
     ['factory.role', labels.role],
     ['factory.tool', labels.tool],
     ['factory.model', labels.model],
+    ...(labels.skillVersion === undefined ? [] : [['factory.skill_version', labels.skillVersion]]),
   ]
     .map(([name, value]) => `${name}=${encodeAttribute(value as string)}`)
     .join(',');
