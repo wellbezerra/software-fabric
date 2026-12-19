@@ -93,9 +93,10 @@ export async function driveCommand(
     let publishedTip: string | null = null;
 
     for (;;) {
-      const { last, tip } = snapshot(wt, id);
+      const { last, tip, events } = snapshot(wt, id);
+      const fullRound = events.findLast((event) => event.gate === 'gate:full')?.round ?? 0;
       const before = last.to;
-      let plan = planStep(last, publishedTip === tip);
+      let plan = planStep(last, publishedTip === tip, fullRound);
       if (plan.kind === 'done') {
         if (steps.length === 0)
           emit({

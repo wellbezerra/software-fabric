@@ -73,6 +73,15 @@ it('does not start a third validation round', () => {
   expect(planStep(event('validating', { round: 3 }), false)).toMatchObject({ kind: 'stuck' });
 });
 
+it('does not start work that can only reach the third round', () => {
+  expect(planStep(event('implementing'), false, 1)).toEqual({
+    kind: 'session',
+    role: 'implementer',
+  });
+  expect(planStep(event('implementing'), false, 2)).toMatchObject({ kind: 'stuck' });
+  expect(planStep(event('approved'), false, 0).kind).toBe('session');
+});
+
 it('names each blocked failure', () => {
   const blocked = (failure?: LedgerEvent['failure']) =>
     planStep(event('blocked', failure ? { failure } : { from: 'implementing' }), false);

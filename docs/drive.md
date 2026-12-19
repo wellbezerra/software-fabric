@@ -53,11 +53,10 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
 - `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Recovering
   a block is outside drive: from `blocked`, `next` and `submit` refuse ("cannot assign work in blocked"), and
   drive never moves out of it.
-- Not converging, exit 1: before the validator starts when the validation round of the ledger is the third
-  (a round advances when a PR review requests changes: reviewing, implementing, validating again, which is how
-  drive reaches the limit)
-  and before the
-  21st step of one invocation.
+- Not converging, exit 1: before any role step whose delivery would start validation round 3, that is, before
+  the implementer when two full-gate rounds are already recorded, and before the validator of a round 3. A
+  round advances when a PR review requests changes (reviewing, implementing, validating again), which is how
+  drive reaches the limit. Also before the 21st step of one invocation.
 - A failed session, a refused step or a failed Project sync stops with exit 1.
 - Exit 0 at `merged` or the owner gate, 1 on any stop or refusal, 2 on invalid usage.
 

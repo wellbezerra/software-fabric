@@ -310,7 +310,7 @@ it('AC5 stops when a session changes the ledger', async () => {
   expect(result.stderr).toContain('changed the ledger');
 });
 
-it('AC6 stops before a third validation round', async () => {
+it('AC6 stops before the work of a third validation round', async () => {
   fx.approve();
   let reviews = 0;
   const { calls, launcher } = fakeLauncher({
@@ -345,9 +345,10 @@ it('AC6 stops before a third validation round', async () => {
     'validator',
     'publish',
     'pr-reviewer',
-    'implementer',
   ]);
-  expect(states().at(-1)).toBe('validating');
+  expect(calls.filter((call) => call.role === 'implementer')).toHaveLength(2);
+  expect(result.stderr).toContain('before the implementer starts');
+  expect(states().at(-1)).toBe('implementing');
 });
 
 it('AC6 stops before the step after the limit', async () => {
