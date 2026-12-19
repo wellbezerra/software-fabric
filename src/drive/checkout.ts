@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LedgerError, verifyHistory } from '../ledger/index.ts';
 import { exists, specFiles } from '../workflow/repository.ts';
@@ -31,6 +38,30 @@ function copyLedger(spec: string, id: string, bytes: Buffer): void {
   }
 }
 
+/** Links the main `node_modules` into a fresh checkout as an ignored entry, so its gates can run. */
+function linkDependencies(root: string, path: string): void {
+  const modules = join(root, 'node_modules');
+  if (!exists(modules)) return;
+  symlinkSync(realpathSync(modules), join(path, 'node_modules'), 'dir');
+  const excludeFile = git(path, [
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-path',
+    'info/exclude',
+  ]);
+  const file = excludeFile.stdout.trim();
+  if (excludeFile.status !== 0 || !file) return;
+  mkdirSync(dirname(file), { recursive: true });
+  let text = '';
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    // No exclude file yet.
+  }
+  if (!text.split('\n').includes('/node_modules'))
+    appendFileSync(file, `${text === '' || text.endsWith('\n') ? '' : '\n'}/node_modules\n`);
+}
+
 /**
  * Returns the spec checkout `.factory/worktrees/SPEC-NNN` on `spec/NNN-<slug>`. The first call
  * creates it from HEAD of the main checkout and copies the verified ledger into it. Later calls
@@ -53,6 +84,7 @@ export function ensureSpecCheckout(root: string, id: string): string {
     if (added.status !== 0)
       throw new LedgerError(`cannot create the spec checkout for ${id}: ${added.stderr.trim()}`);
     copyLedger(path, id, mainBytes);
+    linkDependencies(root, path);
     return path;
   }
   const top = git(path, ['rev-parse', '--show-toplevel']);

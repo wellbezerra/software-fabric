@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { head } from '../ledger/git.ts';
@@ -46,14 +45,17 @@ function savedResult(root: string, schemas: SchemaSet, id: string): Packet | nul
   }
 }
 
-/** Refuses to submit a saved result of an interrupted or failed session that was not write-checked clean. */
-function refuseTamperedResume(root: string, id: string, tip: string, role: string): void {
+/**
+ * Refuses to submit a saved result when the spec checkout is dirty: any tracked change or untracked
+ * file other than the ledger. Gitignored files (`.factory/`, dependencies) do not count.
+ */
+function refuseDirtyResume(root: string, id: string): void {
   const refuse = (why: string): never => {
     throw new LedgerError(`${why}; refusing to submit the saved result`);
   };
   const status = spawnSync(
     'git',
-    ['--no-replace-objects', 'status', '--porcelain', '--ignored', '--untracked-files=all'],
+    ['--no-replace-objects', 'status', '--porcelain', '--untracked-files=all'],
     { cwd: root, encoding: 'utf8' },
   );
   if (status.status !== 0) refuse('cannot list the spec checkout changes');
@@ -62,33 +64,9 @@ function refuseTamperedResume(root: string, id: string, tip: string, role: strin
     .split('\n')
     .filter(Boolean)
     .map((line) => line.slice(3))
-    .filter(
-      (path) => !path.startsWith('.factory/') && path !== '.factory/' && !path.startsWith(ledger),
-    );
+    .filter((path) => path !== ledger);
   if (dirty.length > 0)
-    refuse(`the spec checkout has uncommitted, untracked or ignored changes: ${dirty.join(', ')}`);
-  const dir = join(root, '.factory/runs', id);
-  const records = exists(dir)
-    ? readdirSync(dir)
-        .filter((name) => name.startsWith(`${tip}-`) && name.endsWith(`-${role}.json`))
-        .sort()
-    : [];
-  const latest = records.at(-1);
-  if (latest === undefined) return;
-  let record: { outcome?: unknown; failure?: unknown; write_violations?: unknown };
-  try {
-    record = JSON.parse(read(join(dir, latest)));
-  } catch {
-    refuse('the latest run record is unreadable');
-    return;
-  }
-  const ledgerTouched =
-    typeof record.failure === 'string' && record.failure.includes('the session changed the ledger');
-  if (
-    ledgerTouched ||
-    (Array.isArray(record.write_violations) && record.write_violations.length > 0)
-  )
-    refuse(`the latest run record ${latest} shows write violations or a ledger change`);
+    refuse(`the spec checkout has uncommitted or untracked changes: ${dirty.join(', ')}`);
 }
 
 /**
@@ -178,7 +156,7 @@ export async function driveCommand(
         if (plan.kind === 'session') {
           const saved = savedResult(wt, schemas, id);
           if (saved) {
-            refuseTamperedResume(wt, id, tip, saved.role);
+            refuseDirtyResume(wt, id);
             line.tool = saved.rail === 'openai' ? 'codex' : 'claude';
             line.resumed = true;
           } else {

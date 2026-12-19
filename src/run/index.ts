@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -328,6 +336,12 @@ export async function runCommand(
   }
   violations = [...new Set([...violations, ...factoryViolations])].sort();
   const result = resultState(schemas, resultFile);
+  // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
+  if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
+    const quarantine = join(root, '.factory/quarantine', id);
+    mkdirSync(quarantine, { recursive: true });
+    renameSync(resultFile, join(quarantine, `${base}.json`));
+  }
   const doc = codex ? undefined : claudeDocument(outcome.stdout);
   const usage = (doc?.usage ?? {}) as Record<string, unknown>;
   const stream = codex ? parseCodexStream(outcome.stdout) : undefined;

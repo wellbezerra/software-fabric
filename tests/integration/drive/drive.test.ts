@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { driveCommand } from '../../../src/drive/index.ts';
 import { verifyHistory } from '../../../src/ledger/index.ts';
-import type { Launcher, LaunchOutcome } from '../../../src/run/types.ts';
+import type { Launcher } from '../../../src/run/types.ts';
 import { workflow } from '../../../src/workflow/index.ts';
 import {
   branch,
@@ -15,6 +15,7 @@ import {
   makeFixture,
   rejected,
   root,
+  runDrive,
   schemas,
   spec,
 } from './fixture.ts';
@@ -27,30 +28,8 @@ afterEach(() => fx.cleanup());
 
 const head = () => git(fx.tree, 'rev-parse', 'HEAD');
 
-async function drive(
-  args: string[],
-  extra: Partial<Parameters<typeof driveCommand>[3]> = {},
-  cwd = fx.cwd,
-) {
-  const out: string[] = [];
-  const err: string[] = [];
-  const outcome = await driveCommand(cwd, schemas, [spec, ...args], {
-    stdout: (text) => out.push(text),
-    stderr: (text) => err.push(text),
-    env: { PATH: process.env.PATH },
-    sync: async () => 0,
-    ...extra,
-  });
-  return {
-    ...outcome,
-    lines: out
-      .join('')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Record<string, unknown>),
-    stderr: err.join('\n'),
-  };
-}
+const drive = (args: string[], extra: Parameters<typeof runDrive>[2] = {}) =>
+  runDrive(fx.cwd, args, extra);
 const steps = (lines: Record<string, unknown>[]) => lines.map((line) => line.step);
 const states = () => verifyHistory(fx.tree, spec).events.map((event) => event.to);
 const mainStatus = () => git(fx.cwd, 'status', '--porcelain');
@@ -404,131 +383,4 @@ it('uses the spec checkout as the session directory and still enforces the write
   expect(inner.calls[0]?.cwd).toBe(fx.tree);
   expect(existsSync(join(fx.tree, '.factory/results', spec))).toBe(true);
   expect(states().at(-1)).toBe('implementing');
-});
-
-const tamper = (act: (cwd: string) => void, outcome: Partial<LaunchOutcome> = {}): Launcher => {
-  const inner = fakeLauncher();
-  return async (call) => {
-    const done = await inner.launcher(call);
-    act(call.cwd);
-    return { ...done, ...outcome };
-  };
-};
-const only = (dir: string, suffix = '') => {
-  const name = readdirSync(dir).find((file) => file.endsWith(suffix));
-  return join(dir, name ?? '');
-};
-
-it('fails a session that rewrites the run records of the spec checkout', async () => {
-  fx.approve();
-  const launcher = tamper((cwd) =>
-    writeFileSync(only(join(cwd, '.factory/runs', spec), '.settings.json'), '{}\n'),
-  );
-  const result = await drive([], { launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('changes outside the packet writes');
-  expect(result.stderr).toContain('.factory/runs/SPEC-009/');
-  expect(states().at(-1)).toBe('implementing');
-});
-
-it('fails a session that edits its packet or another result', async () => {
-  fx.approve();
-  const launcher = tamper((cwd) => {
-    const file = only(join(cwd, '.factory/packets', spec), '.json');
-    writeFileSync(file, readFileSync(file, 'utf8').replace('implementer', 'validator'));
-    writeFileSync(join(cwd, '.factory/results', spec, 'other.json'), '{}\n');
-  });
-  const result = await drive([], { launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('.factory/packets/SPEC-009/');
-  expect(result.stderr).toContain('.factory/results/SPEC-009/other.json');
-});
-
-it.each([
-  ['a non-zero exit', { exitCode: 1 }],
-  ['a timeout', { exitCode: null, timedOut: true }],
-])('restores the ledger bytes after a ledger append and %s', async (_name, outcome) => {
-  fx.approve();
-  const file = join(fx.tree, 'docs/ledger', `${spec}.jsonl`);
-  let original = '';
-  const launcher = tamper((cwd) => {
-    original = readFileSync(file, 'utf8');
-    writeFileSync(join(cwd, 'docs/ledger', `${spec}.jsonl`), `${original}{}\n`);
-  }, outcome);
-  const result = await drive([], { launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain(`docs/ledger/${spec}.jsonl`);
-  expect(readFileSync(file, 'utf8')).toBe(original);
-  expect(verifyHistory(fx.tree, spec).events).toHaveLength(3);
-});
-
-it('refuses to submit a saved result from a dirty spec checkout', async () => {
-  fx.approve();
-  const inner = fakeLauncher();
-  const crashing: Launcher = async (call) => {
-    await inner.launcher(call);
-    writeFileSync(join(call.cwd, 'stray.txt'), 'x\n');
-    throw new Error('interrupted');
-  };
-  await drive([], { launcher: crashing });
-  const { calls, launcher } = fakeLauncher();
-  const result = await drive([], { launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('uncommitted, untracked or ignored');
-  expect(calls).toHaveLength(0);
-  expect(states().at(-1)).toBe('implementing');
-});
-
-it('restores the ledger when the launcher rejects after tampering', async () => {
-  fx.approve();
-  const file = join(fx.tree, 'docs/ledger', `${spec}.jsonl`);
-  let original = '';
-  const launcher: Launcher = async (call) => {
-    original = readFileSync(file, 'utf8');
-    writeFileSync(join(call.cwd, 'docs/ledger', `${spec}.jsonl`), `${original}{}\n`);
-    throw new Error('launcher crashed');
-  };
-  const result = await drive([], { launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('launcher crashed');
-  expect(readFileSync(file, 'utf8')).toBe(original);
-});
-
-it.each([
-  ['a rewritten factory file', '.factory/stray.txt'],
-  ['an ignored file outside .factory', 'ignored.log'],
-])('refuses to resume a saved result after %s', async (_name, stray) => {
-  fx.approve();
-  writeFileSync(join(fx.cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n*.log\n');
-  git(fx.cwd, 'add', '-A');
-  git(fx.cwd, '-c', 'user.name=F', '-c', 'user.email=f@e.test', 'commit', '-qm', 'ignore');
-  const inner = fakeLauncher();
-  const launcher: Launcher = async (call) => {
-    writeFileSync(join(call.cwd, stray), 'x\n');
-    return inner.launcher(call);
-  };
-  const first = await drive([], { launcher });
-  expect(first.exitCode).toBe(1);
-  const again = fakeLauncher();
-  const result = await drive([], { launcher: again.launcher });
-  expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain('refusing to submit the saved result');
-  expect(again.calls).toHaveLength(0);
-  expect(states().at(-1)).toBe('implementing');
-});
-
-it.each([
-  ['a timeout', { exitCode: null, timedOut: true }],
-  ['a non-zero exit', { exitCode: 1 }],
-])('resumes a saved result after %s without violations', async (_name, outcome) => {
-  fx.approve();
-  const inner = fakeLauncher();
-  const launcher: Launcher = async (call) => ({ ...(await inner.launcher(call)), ...outcome });
-  const first = await drive([], { launcher });
-  expect(first.exitCode).toBe(1);
-  const again = fakeLauncher();
-  const result = await drive([], { launcher: again.launcher, transport: fakeTransport(head) });
-  expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.lines[0]).toMatchObject({ step: 'implementer', resumed: true });
-  expect(again.calls.map((call) => call.role)).toEqual(['validator', 'pr-reviewer']);
 });

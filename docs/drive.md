@@ -70,10 +70,19 @@ current assignment: a file at the packet `result_path` that validates against `r
 role and model of the packet and was written at the checkout `HEAD`. If it exists, drive submits it
 without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
 so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
-checkout has uncommitted, untracked or ignored changes outside `.factory/` and the ledger, or when the latest
-run record for the current tip and role shows tampering (write violations, `.factory` file changes or a
-ledger change). A timeout, non-zero exit or spawn error without violations, like an interrupted session with no
-record, may resume; the checkout check still applies.
+checkout is dirty: `git status --porcelain --untracked-files=all` lists any path other than the ledger
+(compared by equality); gitignored files such as `.factory/` and `node_modules` do not count. A timeout,
+non-zero exit or spawn error without tampering may resume.
+
+Quarantine: when `factory run` finds tampering after a session (write violations, `.factory` file changes
+or a ledger change), it moves the result file to `.factory/quarantine/SPEC-NNN/<tip>-<stamp>-<hex>-<role>.json`
+before failing, so a tampered run never leaves a resumable result and a rerun starts a fresh session. Run
+records play no part in resume. Residual risk: if the drive process is killed mid-session, no post-session
+check ran, so tampering in that window is limited to what the dirty check and `submit`'s own write checks
+catch, and gitignored writes there are not detected.
+
+Dependencies: when drive creates the checkout and the main root has `node_modules`, it symlinks it into the
+checkout (an ignored entry, added to the repository's `info/exclude` as `/node_modules`), so gates run.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.

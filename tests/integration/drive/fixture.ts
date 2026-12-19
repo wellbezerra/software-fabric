@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { vi } from 'vitest';
 import { loadSchemas } from '../../../src/contracts/index.ts';
+import { driveCommand } from '../../../src/drive/index.ts';
 import type { DeliveryTransport, PullRequest } from '../../../src/github/index.ts';
 import { transition, verifyHistory } from '../../../src/ledger/index.ts';
 import type { Launcher, LaunchOutcome, LaunchSpec } from '../../../src/run/types.ts';
@@ -208,4 +209,30 @@ export function fakeTransport(head: () => string, pr = 7) {
     }),
     verifyMerge: vi.fn(async () => true),
   } satisfies DeliveryTransport;
+}
+
+/** Runs `driveCommand` on a fixture checkout and collects the printed lines and stderr. */
+export async function runDrive(
+  cwd: string,
+  args: string[],
+  extra: Partial<NonNullable<Parameters<typeof driveCommand>[3]>> = {},
+) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const outcome = await driveCommand(cwd, schemas, [spec, ...args], {
+    stdout: (text) => out.push(text),
+    stderr: (text) => err.push(text),
+    env: { PATH: process.env.PATH },
+    sync: async () => 0,
+    ...extra,
+  });
+  return {
+    ...outcome,
+    lines: out
+      .join('')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>),
+    stderr: err.join('\n'),
+  };
 }

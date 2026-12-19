@@ -8,7 +8,7 @@ ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
   descends from it; clean but unrelated moves to it, dirty refuses. When the root already is that
-  directory (the spec checkout of `factory drive`, see `docs/drive.md`), it is the session directory; there `.factory/` (other than the result file) and the ledger are guarded, and a changed ledger is restored (a ledger the session created is removed) and fails the run, also when the launcher rejects.
+  directory (the spec checkout of `factory drive`, see `docs/drive.md`), it is the session directory; there `.factory/` (other than the result file) and the ledger are guarded, and a changed ledger is restored (a ledger the session created is removed) and fails the run, also when the launcher rejects. On any tampering the result file moves to `.factory/quarantine/<id>/` (see `docs/drive.md`).
 - Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
