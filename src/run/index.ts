@@ -14,6 +14,7 @@ import {
   blockForBudget,
   budgetReport,
   costUsd,
+  estimatedWarning,
   exhausted,
   exhaustedMessage,
   readPrices,
@@ -27,6 +28,7 @@ import { armed, exists, read, readSpec } from '../workflow/repository.ts';
 import { buildCodexArgs, parseCodexStream } from './codex.ts';
 import { buildTraceRequest, defaultExporter } from './export.ts';
 import { defaultLauncher } from './launcher.ts';
+import { acquireSpecLock } from './lock.ts';
 import { buildArgs, buildPrompt, buildSettings } from './settings.ts';
 import {
   bearerHeaders,
@@ -170,6 +172,42 @@ async function exportTrace(
   }
 }
 
+const RECORD_ATTEMPTS = 8;
+
+/**
+ * Writes the run record without ever overwriting one. On EEXIST it retries with a fresh random
+ * suffix; after {@link RECORD_ATTEMPTS} attempts it fails loudly with the record in the message,
+ * so the cost is never dropped.
+ */
+function writeRecord(
+  runs: string,
+  first: string,
+  named: (suffix: string) => string,
+  suffix: () => string,
+  record: RunRecord,
+): void {
+  const text = `${JSON.stringify(record, null, 2)}\n`;
+  let base = first;
+  for (let attempt = 1; ; attempt++) {
+    const file = join(runs, `${base}.json`);
+    writeFileSync(`${file}.tmp`, text);
+    try {
+      linkSync(`${file}.tmp`, file);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (attempt >= RECORD_ATTEMPTS)
+        throw new LedgerError(
+          `cannot write the run record: ${RECORD_ATTEMPTS} names already exist in ${runs}; the record was:\n${text}`,
+          1,
+        );
+      base = named(suffix());
+    } finally {
+      rmSync(`${file}.tmp`, { force: true });
+    }
+  }
+}
+
 /**
  * Runs `factory run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N]`. Refusals and usage
  * errors throw {@link LedgerError} (exit 1 and 2) before any session. After a session it always
@@ -220,223 +258,226 @@ export async function runCommand(
   if (packet.rail !== rail) throw new LedgerError(`assignment rail is ${packet.rail}, not ${rail}`);
   const prices = codex ? readPrices(root) : {};
 
-  const before = budgetReport(root, schemas, id, state.events);
-  if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
+  const release = acquireSpecLock(root, id, now);
+  try {
+    const before = budgetReport(root, schemas, id, state.events);
+    const estimate = estimatedWarning(before);
+    if (estimate) (options.warn ?? console.error)(estimate);
+    if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
 
-  // Inside the spec checkout of `factory drive` the root is the session directory.
-  const inRoot = isSpecWorktree(root, id);
-  const ledgerFile = join(root, 'docs/ledger', `${id}.jsonl`);
-  const ledgerBefore = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
-  const worktree = (() => {
-    if (inRoot) return root;
-    try {
-      return prepareWorktree(root, id, packet.base_sha);
-    } catch (error) {
-      if (error instanceof LedgerError) throw new LedgerError(error.message, 1);
-      throw error;
-    }
-  })();
-  const runs = join(root, '.factory/runs', id);
-  mkdirSync(runs, { recursive: true });
-  const resultFile = join(root, packet.result_path);
-  const startedAt = now();
-  const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const base = `${tip}-${stamp}-${randomBytes(2).toString('hex')}-${role}`;
-  const prompt = buildPrompt(packet, resultFile, skill.body);
-  const headBefore = headOf(worktree);
-  const ignoredBefore = snapshotIgnored(worktree);
-  let spec: LaunchSpec;
-  if (codex) {
-    // Codex has no settings file or headers helper: it gets no telemetry and no key file.
-    const clean = childEnvironment(env, null, {
-      spec: id,
-      role,
-      tool,
-      model: packet.model,
-      skillVersion: skill.version,
-    });
-    delete clean[KEY_FILE_VAR];
-    spec = {
-      command: 'codex',
-      args: buildCodexArgs(packet, prompt, worktree, dirname(resultFile)),
-      cwd: worktree,
-      env: clean,
-      timeoutMs: minutes * 60_000,
-    };
-  } else {
-    const settingsFile = join(runs, `${base}.settings.json`);
-    const helper =
-      telemetry.endpoint === null
-        ? null
-        : `${shellQuote(process.execPath)} ${shellQuote(helperScript)}`;
-    writeFileSync(
-      settingsFile,
-      `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,
-    );
-    spec = {
-      command: 'claude',
-      args: buildArgs(packet, prompt, settingsFile),
-      cwd: worktree,
-      env: childEnvironment(env, telemetry.endpoint, {
+    // Inside the spec checkout of `factory drive` the root is the session directory.
+    const inRoot = isSpecWorktree(root, id);
+    const ledgerFile = join(root, 'docs/ledger', `${id}.jsonl`);
+    const ledgerBefore = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+    const worktree = (() => {
+      if (inRoot) return root;
+      try {
+        return prepareWorktree(root, id, packet.base_sha);
+      } catch (error) {
+        if (error instanceof LedgerError) throw new LedgerError(error.message, 1);
+        throw error;
+      }
+    })();
+    const runs = join(root, '.factory/runs', id);
+    mkdirSync(runs, { recursive: true });
+    const resultFile = join(root, packet.result_path);
+    const startedAt = now();
+    const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const suffix = options.suffix ?? (() => randomBytes(2).toString('hex'));
+    const named = (hex: string) => `${tip}-${stamp}-${hex}-${role}`;
+    const base = named(suffix());
+    const prompt = buildPrompt(packet, resultFile, skill.body);
+    const headBefore = headOf(worktree);
+    const ignoredBefore = snapshotIgnored(worktree);
+    let spec: LaunchSpec;
+    if (codex) {
+      // Codex has no settings file or headers helper: it gets no telemetry and no key file.
+      const clean = childEnvironment(env, null, {
         spec: id,
         role,
         tool,
         model: packet.model,
         skillVersion: skill.version,
-      }),
-      timeoutMs: minutes * 60_000,
-    };
-  }
-
-  const factoryBefore = inRoot ? snapshotFactory(root) : null;
-  const linkedBefore = inRoot ? snapshotLinked(root) : null;
-  let launchError: unknown;
-  let outcome: LaunchOutcome = { exitCode: null, stdout: '', stderr: '', timedOut: false };
-  try {
-    outcome = await launcher(spec);
-  } catch (error) {
-    launchError = error;
-  }
-  const endedAt = now();
-
-  // In the spec checkout the session shares the factory files: put the ledger back and flag any
-  // change to `.factory/` other than the result file, whatever the way the session ended.
-  let ledgerChanged = false;
-  if (inRoot) {
-    const ledgerNow = exists(ledgerFile) ? readFileSync(ledgerFile) : null;
-    ledgerChanged =
-      ledgerNow === null || ledgerBefore === null
-        ? ledgerNow !== ledgerBefore
-        : !ledgerNow.equals(ledgerBefore);
-    if (ledgerChanged) {
-      if (ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
-      else rmSync(ledgerFile, { force: true });
-    }
-  }
-  const factoryViolations =
-    factoryBefore === null
-      ? []
-      : changedFactory(factoryBefore, snapshotFactory(root)).filter(
-          (path) => path !== packet.result_path,
-        );
-  const linkedViolations =
-    linkedBefore === null ? [] : changedFactory(linkedBefore, snapshotLinked(root) ?? new Map());
-
-  let violations: string[] = [];
-  let listingFailed = false;
-  if (!outcome.spawnError) {
-    const changed =
-      headBefore === null || ignoredBefore === null
-        ? null
-        : changedSince(worktree, headBefore, ignoredBefore);
-    if (changed === null) listingFailed = true;
-    else
-      violations = changed.filter(
-        (path) =>
-          !(inRoot && (path.startsWith('.factory/') || path === `docs/ledger/${id}.jsonl`)) &&
-          !packet.writes.some((glob) => matchesGlob(path, glob)),
+      });
+      delete clean[KEY_FILE_VAR];
+      spec = {
+        command: 'codex',
+        args: buildCodexArgs(packet, prompt, worktree, dirname(resultFile)),
+        cwd: worktree,
+        env: clean,
+        timeoutMs: minutes * 60_000,
+      };
+    } else {
+      const settingsFile = join(runs, `${base}.settings.json`);
+      const helper =
+        telemetry.endpoint === null
+          ? null
+          : `${shellQuote(process.execPath)} ${shellQuote(helperScript)}`;
+      writeFileSync(
+        settingsFile,
+        `${JSON.stringify(buildSettings(packet, resultFile, helper), null, 2)}\n`,
       );
-  }
-  violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
-  const result = resultState(schemas, resultFile);
-  // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
-  if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
-    const quarantine = join(root, '.factory/quarantine', id);
-    mkdirSync(quarantine, { recursive: true });
-    renameSync(resultFile, join(quarantine, `${base}.json`));
-  }
-  if (launchError !== undefined) throw launchError;
-  const doc = codex ? undefined : claudeDocument(outcome.stdout);
-  const usage = (doc?.usage ?? {}) as Record<string, unknown>;
-  const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
-  const inputTokens = stream ? stream.inputTokens : count(usage.input_tokens);
-  const outputTokens = stream ? stream.outputTokens : count(usage.output_tokens);
-  const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
-  let failure: string | null = null;
-  if (ledgerChanged)
-    failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerBefore === null ? 'the file it created was removed' : 'the original bytes were restored'}`;
-  else if (outcome.spawnError)
-    failure =
-      outcome.spawnError === 'ENOENT'
-        ? `${tool} binary not found`
-        : `cannot start ${tool} (${outcome.spawnError})`;
-  else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
-  else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
-  else if (listingFailed) failure = 'cannot list the changes in the worktree';
-  else if (violations.length > 0)
-    failure = `changes outside the packet writes: ${violations.join(', ')}`;
-  else if (stream && !stream.completed) failure = 'codex output has no turn.completed event';
-  else if (!stream && !doc) failure = 'unparsable claude output';
-  else if (doc?.is_error === true) failure = 'claude reported an error';
-  else if (!result.exists) failure = 'no result file for the assignment';
-  else if (!result.valid) failure = 'result does not validate against result.v1';
+      spec = {
+        command: 'claude',
+        args: buildArgs(packet, prompt, settingsFile),
+        cwd: worktree,
+        env: childEnvironment(env, telemetry.endpoint, {
+          spec: id,
+          role,
+          tool,
+          model: packet.model,
+          skillVersion: skill.version,
+        }),
+        timeoutMs: minutes * 60_000,
+      };
+    }
 
-  const record: RunRecord = {
-    schema: 'run-record.v1',
-    spec: id,
-    role,
-    tool,
-    model: packet.model,
-    tip,
-    started_at: startedAt.toISOString(),
-    ended_at: endedAt.toISOString(),
-    exit_status: outcome.exitCode,
-    outcome: failure === null ? 'ok' : 'failed',
-    failure,
-    session_id: stream
-      ? stream.threadId
-      : typeof doc?.session_id === 'string'
-        ? doc.session_id
-        : null,
-    input_tokens: inputTokens,
-    cached_input_tokens: cachedTokens,
-    output_tokens: outputTokens,
-    cost_usd: stream
-      ? costUsd(prices[packet.model], inputTokens, cachedTokens, outputTokens)
-      : count(doc?.total_cost_usd),
-    write_violations: violations,
-    skill: { name: skill.name, version: skill.version, sha256: skill.sha256 },
-    telemetry: telemetry.endpoint !== null,
-    result_exists: result.exists,
-    result_valid: result.valid,
-  };
-  const file = join(runs, `${base}.json`);
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
-  try {
-    linkSync(`${file}.tmp`, file);
-  } finally {
-    rmSync(`${file}.tmp`, { force: true });
-  }
-  const warnings: string[] = [];
-  if (codex && telemetry.endpoint !== null) {
-    const warning = await exportTrace(
-      telemetry.endpoint,
-      keyFilePath(env),
-      options.exporter ?? defaultExporter,
-      record,
-    );
-    if (warning !== null) warnings.push(warning);
-  }
-  const warned = (text?: string) => [text, ...warnings].filter(Boolean).join('\n') || undefined;
-  const after = budgetReport(root, schemas, id, state.events);
-  if (exhausted(after)) {
-    blockForBudget(root, id, state.last.issue, tip, after);
-    const note = `${exhaustedMessage(after)}; the spec is blocked until factory raise`;
-    return {
-      data: record,
-      exitCode: 1,
-      blocked: true,
-      warnings,
-      diagnostic: warned(failure === null ? note : `${id} ${role}: ${failure}\n${note}`),
+    const factoryBefore = inRoot ? snapshotFactory(root) : null;
+    const linkedBefore = inRoot ? snapshotLinked(root) : null;
+    let launchError: unknown;
+    let outcome: LaunchOutcome = { exitCode: null, stdout: '', stderr: '', timedOut: false };
+    try {
+      outcome = await launcher(spec);
+    } catch (error) {
+      launchError = error;
+    }
+    const endedAt = now();
+
+    // In the spec checkout the session shares the factory files: put the ledger back and flag any
+    // change to `.factory/` other than the result file, whatever the way the session ended.
+    let ledgerChanged = false;
+    if (inRoot) {
+      const ledgerNow = exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+      ledgerChanged =
+        ledgerNow === null || ledgerBefore === null
+          ? ledgerNow !== ledgerBefore
+          : !ledgerNow.equals(ledgerBefore);
+      if (ledgerChanged) {
+        if (ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
+        else rmSync(ledgerFile, { force: true });
+      }
+    }
+    const factoryViolations =
+      factoryBefore === null
+        ? []
+        : changedFactory(factoryBefore, snapshotFactory(root)).filter(
+            (path) => path !== packet.result_path,
+          );
+    const linkedViolations =
+      linkedBefore === null ? [] : changedFactory(linkedBefore, snapshotLinked(root) ?? new Map());
+
+    let violations: string[] = [];
+    let listingFailed = false;
+    if (!outcome.spawnError) {
+      const changed =
+        headBefore === null || ignoredBefore === null
+          ? null
+          : changedSince(worktree, headBefore, ignoredBefore);
+      if (changed === null) listingFailed = true;
+      else
+        violations = changed.filter(
+          (path) =>
+            !(inRoot && (path.startsWith('.factory/') || path === `docs/ledger/${id}.jsonl`)) &&
+            !packet.writes.some((glob) => matchesGlob(path, glob)),
+        );
+    }
+    violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
+    const result = resultState(schemas, resultFile);
+    // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
+    if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
+      const quarantine = join(root, '.factory/quarantine', id);
+      mkdirSync(quarantine, { recursive: true });
+      renameSync(resultFile, join(quarantine, `${base}.json`));
+    }
+    if (launchError !== undefined) throw launchError;
+    const doc = codex ? undefined : claudeDocument(outcome.stdout);
+    const usage = (doc?.usage ?? {}) as Record<string, unknown>;
+    const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
+    const inputTokens = stream ? stream.inputTokens : count(usage.input_tokens);
+    const outputTokens = stream ? stream.outputTokens : count(usage.output_tokens);
+    const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
+    let failure: string | null = null;
+    if (ledgerChanged)
+      failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerBefore === null ? 'the file it created was removed' : 'the original bytes were restored'}`;
+    else if (outcome.spawnError)
+      failure =
+        outcome.spawnError === 'ENOENT'
+          ? `${tool} binary not found`
+          : `cannot start ${tool} (${outcome.spawnError})`;
+    else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
+    else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
+    else if (listingFailed) failure = 'cannot list the changes in the worktree';
+    else if (violations.length > 0)
+      failure = `changes outside the packet writes: ${violations.join(', ')}`;
+    else if (stream && !stream.completed) failure = 'codex output has no turn.completed event';
+    else if (!stream && !doc) failure = 'unparsable claude output';
+    else if (doc?.is_error === true) failure = 'claude reported an error';
+    else if (!result.exists) failure = 'no result file for the assignment';
+    else if (!result.valid) failure = 'result does not validate against result.v1';
+
+    const record: RunRecord = {
+      schema: 'run-record.v1',
+      spec: id,
+      role,
+      tool,
+      model: packet.model,
+      tip,
+      started_at: startedAt.toISOString(),
+      ended_at: endedAt.toISOString(),
+      exit_status: outcome.exitCode,
+      outcome: failure === null ? 'ok' : 'failed',
+      failure,
+      session_id: stream
+        ? stream.threadId
+        : typeof doc?.session_id === 'string'
+          ? doc.session_id
+          : null,
+      input_tokens: inputTokens,
+      cached_input_tokens: cachedTokens,
+      output_tokens: outputTokens,
+      cost_usd: stream
+        ? costUsd(prices[packet.model], inputTokens, cachedTokens, outputTokens)
+        : count(doc?.total_cost_usd),
+      write_violations: violations,
+      skill: { name: skill.name, version: skill.version, sha256: skill.sha256 },
+      telemetry: telemetry.endpoint !== null,
+      result_exists: result.exists,
+      result_valid: result.valid,
     };
-  }
-  return failure === null
-    ? { data: record, exitCode: 0, blocked: false, warnings, diagnostic: warned() }
-    : {
+    writeRecord(runs, base, named, suffix, record);
+    const warnings: string[] = [];
+    if (codex && telemetry.endpoint !== null) {
+      const warning = await exportTrace(
+        telemetry.endpoint,
+        keyFilePath(env),
+        options.exporter ?? defaultExporter,
+        record,
+      );
+      if (warning !== null) warnings.push(warning);
+    }
+    const warned = (text?: string) => [text, ...warnings].filter(Boolean).join('\n') || undefined;
+    const after = budgetReport(root, schemas, id, state.events);
+    if (exhausted(after)) {
+      blockForBudget(root, id, state.last.issue, tip, after);
+      const note = `${exhaustedMessage(after)}; the spec is blocked until factory raise`;
+      return {
         data: record,
         exitCode: 1,
-        blocked: false,
+        blocked: true,
         warnings,
-        diagnostic: warned(`${id} ${role}: ${failure}`),
+        diagnostic: warned(failure === null ? note : `${id} ${role}: ${failure}\n${note}`),
       };
+    }
+    return failure === null
+      ? { data: record, exitCode: 0, blocked: false, warnings, diagnostic: warned() }
+      : {
+          data: record,
+          exitCode: 1,
+          blocked: false,
+          warnings,
+          diagnostic: warned(`${id} ${role}: ${failure}`),
+        };
+  } finally {
+    release();
+  }
 }

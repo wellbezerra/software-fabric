@@ -52,6 +52,10 @@ export interface RunOptions {
    * the run then only prints a warning. Never called for Claude Code runs or when telemetry is off.
    */
   exporter?: TraceExporter;
+  /** Source of the 4 hex characters of a run record name. Defaults to random bytes; tests inject it. */
+  suffix?: () => string;
+  /** Receives the estimated-spend warning at the budget check. Defaults to stderr. */
+  warn?: (text: string) => void;
 }
 
 /** One OTLP/HTTP request: URL, headers (including the bearer header) and JSON body. */

@@ -182,11 +182,13 @@
     },
     "ceiling_usd": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "exclusiveMinimum": 0,
+      "description": "The effective cost ceiling in USD when the event was recorded. On a raise event it is the ceiling before the raise, not after it."
     },
     "raise_usd": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "exclusiveMinimum": 0,
+      "description": "The owner raise in USD. The event carries ceiling_usd as it was before this raise; the new ceiling is ceiling_usd plus raise_usd."
     }
   },
   "dependentRequired": {

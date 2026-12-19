@@ -78,8 +78,51 @@ it('AC2 sums numeric costs, counts unmeasured records and ignores other files', 
     'broken.json': '{',
   });
   const out = report();
-  expect(out).toMatchObject({ spend_usd: 0.3, unmeasured_runs: 2, remaining_usd: 4.7 });
-  expect(out.unmeasured).toEqual(['c-pr-reviewer.json', 'd-implementer.json']);
+  expect(out).toMatchObject({
+    measured_usd: 0.3,
+    estimated_usd: 4,
+    spend_usd: 4.3,
+    estimated_runs: 4,
+    unmeasured_runs: 4,
+    unmeasured_run_usd: 1,
+    remaining_usd: 0.7,
+  });
+  expect(out.unmeasured).toEqual([
+    'broken.json',
+    'c-pr-reviewer.json',
+    'd-implementer.json',
+    'other.json',
+  ]);
+});
+
+it('charges the configured amount per estimated run and warns on stderr', () => {
+  fx = makeFixture({ budget: '5' }, 'armed: true\nbudget:\n  unmeasured_run_usd: 0.25\n');
+  fx.runs({ 'a-implementer.json': record(0.1), 'b-validator.json': record(null), 'x.json': '{' });
+  const out = fx.cli(['budget', spec]);
+  expect(out.status).toBe(0);
+  expect(JSON.parse(String(out.stdout))).toMatchObject({
+    measured_usd: 0.1,
+    estimated_usd: 0.5,
+    spend_usd: 0.6,
+    estimated_runs: 2,
+    unmeasured_run_usd: 0.25,
+  });
+  expect(String(out.stderr)).toMatch(/2 run\(s\).*\$0\.25.*\$0\.5 estimated/);
+});
+
+it('prints no warning without estimated runs and refuses a bad charge', () => {
+  fx = makeFixture({ budget: '5' });
+  fx.runs({ 'a-implementer.json': record(0.1) });
+  expect(String(fx.cli(['budget', spec]).stderr)).toBe('');
+  fx.cleanup();
+  for (const bad of ['-1', '"x"', '[1]']) {
+    fx = makeFixture({}, `armed: true\nbudget:\n  unmeasured_run_usd: ${bad}\n`);
+    const refused = fx.cli(['budget', spec]);
+    expect(refused.status).toBe(1);
+    expect(String(refused.stderr)).toContain('budget.unmeasured_run_usd');
+    fx.cleanup();
+  }
+  fx = makeFixture();
 });
 
 it('AC3 refuses to start a session at or above the ceiling', async () => {

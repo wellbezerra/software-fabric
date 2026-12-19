@@ -26,9 +26,11 @@ ledger only to block on the cost ceiling.
   (SIGKILL, ignoring ESRCH) before any check, so a background child cannot write afterwards. A process that
   escapes its group with `setsid` is a residual risk, mitigated by the tool sandbox.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
-- Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
+- Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`; on a name collision the write retries with a fresh suffix, up to 8 times, then fails loudly; the cost is reported in the error message but not recorded) with times, `exit_status`, `outcome`, `failure`,
   `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`, `skill`,
   `result_exists`, `result_valid`; `tool` is `claude` or `codex`.
+- Estimated spend: when the spec has estimated runs, `factory run` and `factory drive` print the `factory budget` warning on stderr at the budget check, before the session.
+- Lock: `.factory/locks/SPEC-NNN.lock` is held from the budget check through the record (see `docs/budget.md`); in the spec checkout of `factory drive` it is a `.factory/` file that stays unchanged during the session, so it is not a violation.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage.
 - Write policy (both tools): after the session the factory lists the paths changed in the worktree since
   the session started (HEAD captured before it): committed, staged, unstaged and untracked, not
@@ -50,7 +52,7 @@ ledger only to block on the cost ceiling.
 - Prices: `factory.yaml` `prices.<model>` with `input_usd_per_mtok`, `output_usd_per_mtok` and optional
   `cached_input_usd_per_mtok` (cached tokens use the input price without it).
   `cost_usd = ((input - cached) * input + cached * cached_price + output * output) / 1e6`, rounded to six
-  decimals. A model without a price gets `cost_usd: null`, which SPEC-015 counts as unmeasured. A malformed
+  decimals. A model without a price gets `cost_usd: null`, which is charged `budget.unmeasured_run_usd` (see `docs/budget.md`). A malformed
   `prices` entry refuses the run before any session.
 - Telemetry: same condition as Claude (`LANGWATCH_OTEL_ENDPOINT` set). After the session and the record,
   the factory process POSTs OTLP/HTTP JSON to `<endpoint>/v1/traces` with one span `factory.run` and

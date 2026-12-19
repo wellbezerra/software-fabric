@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   assign,
@@ -95,27 +97,36 @@ describe('SPEC-015 budget: ceilings, spend and usage', () => {
     });
   }, 10_000);
 
-  it('AC2: spend sums numeric costs, counts unmeasured records and ignores other files', async () => {
+  it('AC2: measured costs sum, unmeasured and broken or invalid json is charged the default, other files are ignored', async () => {
     const fx = await fixture();
     await writeRecord(fx, recordName('implementer', 'abcd'), runBody('implementer', 0.5));
     await writeRecord(fx, recordName('reviewer', 'bcde'), runBody('reviewer', 0.25));
-    await writeRecord(fx, recordName('validator', 'cdef'), runBody('validator', null));
+    const unmeasuredName = recordName('validator', 'cdef');
+    await writeRecord(fx, unmeasuredName, runBody('validator', null));
     const missing = runBody('pr-reviewer', 1);
     delete missing.cost_usd;
     const missingName = recordName('pr-reviewer', 'defg');
     await writeRecord(fx, missingName, missing);
-    const unmeasuredName = recordName('validator', 'cdef');
+    const invalidName = 'scratch.json';
+    await writeRecord(fx, invalidName, { schema: 'other.v1', cost_usd: 99 });
+    const brokenName = 'broken.json';
+    await writeFile(join(fx.dir, '.factory/runs', SPEC, brokenName), '{"schema": "run-record.v1",');
     await writeRecord(fx, 'notes.txt', { cost_usd: 99 });
-    await writeRecord(fx, 'scratch.json', { schema: 'other.v1', cost_usd: 99 });
     const out = await budget(fx);
     expect(out.code).toBe(0);
     const report = JSON.parse(out.stdout) as Record<string, unknown>;
-    expect(report.spend_usd).toBe(0.75);
-    expect(report.unmeasured_runs).toBe(2);
+    expect(report).toMatchObject({
+      measured_usd: 0.75,
+      estimated_usd: 4,
+      spend_usd: 4.75,
+      unmeasured_run_usd: 1,
+      estimated_runs: 4,
+      unmeasured_runs: 4,
+      remaining_usd: 0.25,
+    });
     expect([...(report.unmeasured as string[])].sort()).toEqual(
-      [unmeasuredName, missingName].sort(),
+      [unmeasuredName, missingName, invalidName, brokenName].sort(),
     );
-    expect(report.remaining_usd).toBe(4.25);
   }, 10_000);
 
   it('AC8: malformed ids, a missing or non-positive --usd and unknown arguments exit 2', async () => {

@@ -28,11 +28,19 @@ export interface BudgetReport {
   raised_usd: number;
   /** Effective ceiling: `base_usd` plus `raised_usd`. */
   ceiling_usd: number;
-  /** Sum of the numeric `cost_usd` over the run records of `.factory/runs/SPEC-NNN/`. */
+  /** Total spend: `measured_usd` plus `estimated_usd`. The ceiling check uses it. */
   spend_usd: number;
-  /** Number of run records without a numeric non-negative `cost_usd`. They count as zero. */
+  /** Sum of the numeric `cost_usd` over the run records of `.factory/runs/SPEC-NNN/`. */
+  measured_usd: number;
+  /** `estimated_runs` times `unmeasured_run_usd`. */
+  estimated_usd: number;
+  /** Number of runs charged the estimate: no numeric non-negative `cost_usd`, or an unreadable or invalid record. */
+  estimated_runs: number;
+  /** The charge per estimated run: `factory.yaml` `budget.unmeasured_run_usd`, default 1. */
+  unmeasured_run_usd: number;
+  /** Same count as `estimated_runs`. */
   unmeasured_runs: number;
-  /** File names of those records. */
+  /** File names of the estimated records. */
   unmeasured: string[];
   /** `ceiling_usd` minus `spend_usd`, never below zero. */
   remaining_usd: number;
