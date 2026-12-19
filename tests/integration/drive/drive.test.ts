@@ -408,7 +408,11 @@ it('uses the spec checkout as the session directory and still enforces the write
 
 const tamper = (act: (cwd: string) => void, outcome: Partial<LaunchOutcome> = {}): Launcher => {
   const inner = fakeLauncher();
-  return async (call) => ({ ...(await inner.launcher(call)), ...outcome, ...(act(call.cwd), {}) });
+  return async (call) => {
+    const done = await inner.launcher(call);
+    act(call.cwd);
+    return { ...done, ...outcome };
+  };
 };
 const only = (dir: string, suffix = '') => {
   const name = readdirSync(dir).find((file) => file.endsWith(suffix));
