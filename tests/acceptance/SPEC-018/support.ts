@@ -5,11 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
+// `loadSchemas` is not named in the docs; it is the only import outside docs/drive.md.
 import { loadSchemas } from '../../../src/contracts/index.ts';
 import { driveCommand } from '../../../src/drive/index.ts';
-import type { DeliveryTransport } from '../../../src/github/index.ts';
-import type { Launcher, LaunchOutcome, LaunchSpec } from '../../../src/run/types.ts';
 
 const execFileAsync = promisify(execFile);
 export const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -17,13 +16,63 @@ export const factoryScript = join(repo, 'scripts/factory.ts');
 export const SPEC = 'SPEC-018';
 export const SLUG = 'factory-drive';
 export const DRAFT = `docs/specs/${SPEC}-${SLUG}.md`;
+/** docs/contracts.md: one event per line of docs/ledger/SPEC-NNN.jsonl. */
 export const LEDGER = `docs/ledger/${SPEC}.jsonl`;
+/** docs/drive.md: spec/NNN-<slug> on .factory/worktrees/SPEC-NNN. */
 export const BRANCH = `spec/018-${SLUG}`;
 export const WORKTREE = `.factory/worktrees/${SPEC}`;
+/** Dummy token; the factory only receives it through the documented `token` option. */
 export const TOKEN = 'launcher-supplied-value-123';
 export const PR_NUMBER = 42;
-export const MERGE_SHA = 'b'.repeat(40);
 const cases: string[] = [];
+
+/**
+ * The fixture's models.yaml, written from schemas/models.v1.json. The implementer and validator
+ * models differ on each rail, so the default assignment passes the independence checks.
+ */
+export const MODELS_YAML = `schema: models.v1
+default_rail: claude
+rails:
+  claude:
+    planner:
+      model: claude-opus-5-5
+    implementer:
+      model: claude-sonnet-5-5
+    validator:
+      model: claude-haiku-5-5
+    reviewer:
+      model: claude-haiku-5-5
+    pr-reviewer:
+      model: claude-haiku-5-5
+    tiers:
+      small: claude-haiku-5-5
+      mid: claude-sonnet-5-5
+      large: claude-opus-5-5
+  openai:
+    planner:
+      model: gpt-6-sol
+    implementer:
+      model: gpt-6-sol
+    validator:
+      model: gpt-6-luna
+    reviewer:
+      model: gpt-6-luna
+    pr-reviewer:
+      model: gpt-6-luna
+    tiers:
+      small: gpt-6-luna
+      mid: gpt-6-sol
+      large: gpt-6-sol
+tasks:
+  search: small
+  inventory: small
+  implementation: mid
+  tests: mid
+  review: mid
+  architecture: large
+  synthesis: large
+  decision: large
+`;
 
 export interface Fixture {
   dir: string;
@@ -31,9 +80,11 @@ export interface Fixture {
   signer: KeyObject;
 }
 
+/** packet.v1 fields the harness reads (docs/workflow.md, schemas/packet.v1.json). */
 export interface Packet {
   spec: string;
   role: string;
+  rail: string;
   model: string;
   base_sha: string;
   result_path: string;
@@ -41,6 +92,7 @@ export interface Packet {
   reads: string[];
 }
 
+/** One line of drive's stdout (docs/drive.md). */
 export interface Step {
   spec: string;
   step: string;
@@ -53,10 +105,11 @@ export interface Step {
   failure?: string;
 }
 
+/** Fields of docs/drive.md's ledger events that the harness reads (schemas/ledger-event.v1.json). */
 export interface LedgerEvent {
-  from?: string;
+  from?: string | null;
   to?: string;
-  prev?: string;
+  prev?: string | null;
   failure?: string;
   [key: string]: unknown;
 }
@@ -65,7 +118,7 @@ export interface LedgerEvent {
 export interface Behaviour {
   /** 'valid' writes the role's result file, 'none' writes nothing, 'invalid' writes garbage. */
   result?: 'valid' | 'none' | 'invalid';
-  /** Overrides the role's result body fields. */
+  /** Overrides the role's result fields (result.v1). */
   body?: Record<string, unknown>;
   exitCode?: number;
   timedOut?: boolean;
@@ -73,12 +126,14 @@ export interface Behaviour {
   cost?: number;
 }
 
+/** What the fake launcher saw for one session: the packet the factory issued. */
 export interface Call {
   role: string;
-  spec: LaunchSpec;
+  rail: string;
+  /** Tool of the rail: claude or codex (docs/drive.md). */
+  tool: string;
+  model: string;
 }
-
-export const SEVEN_ACS = ['AC1', 'AC2', 'AC3', 'AC4', 'AC5', 'AC6', 'AC7', 'AC8'];
 
 export async function git(cwd: string, ...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd });
@@ -89,15 +144,16 @@ export function worktreeOf(fx: Fixture): string {
   return join(fx.dir, WORKTREE);
 }
 
-/** Runs `node scripts/factory.ts <args>` in the fixture. No launcher can be injected here. */
-export function cli(
-  fx: Fixture,
+/** Runs `node scripts/factory.ts <args>` with the given working directory. */
+export function cliAt(
+  cwd: string,
+  env: Record<string, string>,
   args: string[],
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [factoryScript, ...args], {
-      cwd: fx.dir,
-      env: fx.env,
+      cwd,
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -116,9 +172,13 @@ export function cli(
   });
 }
 
+export function cli(fx: Fixture, args: string[]) {
+  return cliAt(fx.dir, fx.env, args);
+}
+
 /**
- * A fixture repository: armed factory, a draft spec committed, a fake `npm` gate pair and an
- * origin remote that matches the configured GitHub repository. Nothing here reaches the network.
+ * A fixture repository: armed factory, a draft spec committed, fake gate scripts and an origin
+ * remote that matches the configured GitHub repository. Nothing here reaches the network.
  */
 export async function fixture(
   options: { armed?: boolean; budget?: string; models?: string } = {},
@@ -126,25 +186,21 @@ export async function fixture(
   const dir = await mkdtemp(join(tmpdir(), 'factory-spec018-'));
   const keyDir = await mkdtemp(join(tmpdir(), 'factory-spec018-key-'));
   cases.push(dir, keyDir);
-  for (const sub of ['docs/specs', 'schemas', 'src']) {
-    await mkdir(join(dir, sub), { recursive: true });
-  }
+  await mkdir(join(dir, 'docs/specs'), { recursive: true });
+  await mkdir(join(dir, 'src'), { recursive: true });
   await writeFile(
     join(dir, 'docs/specs/TEMPLATE.md'),
     await readFile(join(repo, 'docs/specs/TEMPLATE.md')),
   );
-  await writeFile(
-    join(dir, 'models.yaml'),
-    options.models ?? (await readFile(join(repo, 'models.yaml'), 'utf8')),
-  );
-  for (const name of (await readdir(join(repo, 'schemas'))).filter((n) => n.endsWith('.json'))) {
-    await writeFile(join(dir, 'schemas', name), await readFile(join(repo, 'schemas', name)));
-  }
+  await cp(join(repo, 'schemas'), join(dir, 'schemas'), { recursive: true });
+  // Role skills are read by `run` from <repo>/skills (docs/skills.md).
   await cp(join(repo, 'skills'), join(dir, 'skills'), { recursive: true });
+  await writeFile(join(dir, 'models.yaml'), options.models ?? MODELS_YAML);
   await writeFile(
     join(dir, 'factory.yaml'),
     `armed: ${options.armed ?? true}\ngithub:\n  owner: factory-owner\n  repo: factory-repo\n  appId: 1234\n`,
   );
+  // The ledger is untracked in the main checkout (the worktree receives a copy of it).
   await writeFile(join(dir, '.gitignore'), '.factory/\ndocs/ledger/\n');
   await writeFile(
     join(dir, 'package.json'),
@@ -153,14 +209,15 @@ export async function fixture(
       scripts: { 'gate:fast': 'node gate.js fast', 'gate:full': 'node gate.js full' },
     }),
   );
+  // The gate log goes under the ignored .factory/ directory so the checkout stays clean.
   await writeFile(
     join(dir, 'gate.js'),
-    "import { appendFileSync } from 'node:fs';\nappendFileSync('gates.log', process.argv[2] + '\\n');\n",
+    "import { appendFileSync, mkdirSync } from 'node:fs';\nmkdirSync('.factory', { recursive: true });\nappendFileSync('.factory/gates.log', process.argv[2] + '\\n');\n",
   );
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const publicPath = join(keyDir, 'owner-public.pem');
   await writeFile(publicPath, publicKey.export({ type: 'spki', format: 'pem' }));
-  await git(dir, 'init', '-q');
+  await git(dir, 'init', '-q', '-b', 'develop');
   await git(dir, 'config', 'user.name', 'Acceptance Fixture');
   await git(dir, 'config', 'user.email', 'fixture@example.invalid');
   const fx: Fixture = {
@@ -187,12 +244,9 @@ export async function fixture(
   let draft = await readFile(join(dir, DRAFT), 'utf8');
   draft = draft.replace(
     /## Expected files[\s\S]*?\n## Non-goals/,
-    '## Expected files\n\n- `src/**`, `README.md`\n\n## Non-goals',
+    '## Expected files\n\n- `src/**`\n\n## Non-goals',
   );
-  draft = draft.replace(
-    '{{Files, commands and schemas this spec adds or changes.}}',
-    'The drive command.',
-  );
+  draft = draft.replace(/\{\{[^}]*\}\}/g, 'Fixture text.');
   if (options.budget) draft = draft.replace('budget: default', `budget: ${options.budget}`);
   await writeFile(join(dir, DRAFT), draft);
   await writeFile(join(dir, 'src/placeholder.txt'), 'fixture\n');
@@ -202,7 +256,7 @@ export async function fixture(
   return fx;
 }
 
-/** Owner approval through the signed challenge, as docs/workflow.md describes. */
+/** Owner approval through the signed challenge (docs/workflow.md). */
 export async function approve(fx: Fixture): Promise<void> {
   const challenge = await cli(fx, ['challenge', SPEC]);
   expect(challenge.code).toBe(0);
@@ -235,12 +289,6 @@ export async function ledgerBytes(root: string): Promise<Buffer> {
   return readFile(join(root, LEDGER)).catch(() => Buffer.alloc(0));
 }
 
-export async function ledgerEvents(root: string): Promise<LedgerEvent[]> {
-  const text = (await readFile(join(root, LEDGER), 'utf8').catch(() => '')).trim();
-  if (!text) return [];
-  return text.split('\n').map((line) => JSON.parse(line) as LedgerEvent);
-}
-
 export async function mainState(fx: Fixture) {
   return {
     head: await git(fx.dir, 'rev-parse', 'HEAD'),
@@ -249,18 +297,16 @@ export async function mainState(fx: Fixture) {
   };
 }
 
-/** The newest packet file under either checkout's `.factory/packets`. */
-async function newestPacket(fx: Fixture): Promise<Packet | undefined> {
-  let best: { path: string; mtime: number } | undefined;
-  for (const root of [worktreeOf(fx), fx.dir]) {
-    const base = join(root, '.factory/packets');
-    const names = await readdir(base, { recursive: true }).catch(() => [] as string[]);
-    for (const name of names) {
-      if (!String(name).endsWith('.json')) continue;
-      const path = join(base, String(name));
-      const info = await stat(path);
-      if (!best || info.mtimeMs >= best.mtime) best = { path, mtime: info.mtimeMs };
-    }
+/** The newest packet of the spec checkout (docs/workflow.md: .factory/packets/<id>/<tip>.json). */
+async function newestPacket(wt: string): Promise<Packet | undefined> {
+  const base = join(wt, '.factory/packets', SPEC);
+  const names = await readdir(base).catch(() => [] as string[]);
+  let best: { path: string; mtime: bigint } | undefined;
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(base, name);
+    const info = await stat(path, { bigint: true });
+    if (!best || info.mtimeNs >= best.mtime) best = { path, mtime: info.mtimeNs };
   }
   if (!best) return undefined;
   return JSON.parse(await readFile(best.path, 'utf8')) as Packet;
@@ -268,8 +314,8 @@ async function newestPacket(fx: Fixture): Promise<Packet | undefined> {
 
 const CRITERIA = ['AC1', 'AC2', 'AC3', 'AC4', 'AC5', 'AC6', 'AC7', 'AC8'];
 
-/** The role-specific body of a valid result.v1 (the common fields are added by the launcher). */
-function roleBody(role: string, fail: boolean): Record<string, unknown> {
+/** The role-specific fields of a result.v1 (schemas/result.v1.json). */
+function roleFields(role: string, behaviour: Behaviour): Record<string, unknown> {
   if (role === 'implementer') {
     return {
       status: 'READY',
@@ -279,7 +325,7 @@ function roleBody(role: string, fail: boolean): Record<string, unknown> {
     };
   }
   if (role === 'validator') {
-    if (fail) {
+    if (behaviour.body?.verdict === 'REJECTED') {
       return {
         verdict: 'REJECTED',
         criteria: CRITERIA.map((id) =>
@@ -303,207 +349,153 @@ function roleBody(role: string, fail: boolean): Record<string, unknown> {
 }
 
 /**
- * Fake launchers for `drive`. Every session records its role and spec, then writes the role's
- * result file into the spec checkout (the factory root during drive). No real process starts.
+ * Fake sessions for `drive`. Each launch reads the packet the factory issued in the spec
+ * checkout, writes the role's result at its result_path when asked, and returns the session
+ * outcome. Nothing starts a real claude or codex process.
+ *
+ * The launch-spec and launch-outcome shapes are not documented; the harness passes the
+ * outcome as `{ exitCode, stdout, stderr, timedOut }`, and stdout matches what each tool prints
+ * (Claude Code `--output-format json`, or Codex `--json` events) so the run parser accepts it.
  */
 export function fakeLaunchers(fx: Fixture, behaviour: Partial<Record<string, Behaviour>> = {}) {
   const calls: Call[] = [];
-  const launcher: Launcher = async (spec) => {
-    const packet = await newestPacket(fx);
+  const wt = worktreeOf(fx);
+  const launcher = async (_spec: unknown) => {
+    const packet = await newestPacket(wt);
     const role = packet?.role ?? 'unknown';
-    calls.push({ role, spec });
     const own: Behaviour = behaviour[role] ?? {};
+    const tool = packet?.rail === 'openai' ? 'codex' : 'claude';
+    calls.push({ role, rail: packet?.rail ?? '', tool, model: packet?.model ?? '' });
     const mode = own.result ?? 'valid';
+    // A validation delivery carries its acceptance tests in its own commit (docs/workflow.md).
+    if (packet && role === 'validator' && mode === 'valid' && own.body?.verdict !== 'REJECTED') {
+      const dir = join(wt, 'tests/acceptance', SPEC);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, 'fixture.test.ts'),
+        '// acceptance fixture, written from the spec\n',
+      );
+      await git(wt, 'add', 'tests/acceptance');
+      await git(wt, 'commit', '-qm', `test(${SPEC}): add acceptance fixture`);
+    }
     if (packet && mode !== 'none') {
-      const path = join(worktreeOf(fx), packet.result_path);
+      const path = join(wt, packet.result_path);
       await mkdir(dirname(path), { recursive: true });
       if (mode === 'invalid') {
         await writeFile(path, '{"schema":"result.v1","status":"MAYBE"}');
       } else {
-        const head = await git(spec.cwd, 'rev-parse', 'HEAD');
-        const fail = own.body?.verdict === 'REJECTED';
+        const head = await git(wt, 'rev-parse', 'HEAD');
         const body = {
           schema: 'result.v1',
           spec: SPEC,
           role: packet.role,
           model: packet.model,
-          tool: 'acceptance fixture',
+          tool: tool,
           head_sha: head,
           started_at: new Date().toISOString(),
           duration_ms: 1,
-          ...roleBody(role, fail),
+          ...roleFields(role, own),
           ...(own.body ?? {}),
         };
         await writeFile(path, JSON.stringify(body));
       }
     }
-    const outcome: LaunchOutcome = {
-      exitCode: own.exitCode ?? 0,
-      stdout: JSON.stringify({
-        type: 'result',
-        subtype: 'success',
-        is_error: false,
-        session_id: `fixture-${role}`,
-        total_cost_usd: own.cost ?? 0.0123,
-        usage: { input_tokens: 100, output_tokens: 20 },
-        result: 'done',
-      }),
-      stderr: '',
-      timedOut: own.timedOut ?? false,
-    };
-    return outcome;
+    const usage = { input_tokens: 100, output_tokens: 20 };
+    const stdout =
+      tool === 'codex'
+        ? [
+            JSON.stringify({ type: 'thread.started', thread_id: `fixture-${role}` }),
+            JSON.stringify({ type: 'turn.completed', usage: { ...usage, cached_input_tokens: 0 } }),
+          ].join('\n')
+        : JSON.stringify({
+            type: 'result',
+            subtype: 'success',
+            is_error: false,
+            session_id: `fixture-${role}`,
+            total_cost_usd: own.cost ?? 0.0123,
+            usage,
+            result: 'done',
+          });
+    return { exitCode: own.exitCode ?? 0, stdout, stderr: '', timedOut: own.timedOut ?? false };
   };
   return { calls, launcher };
 }
 
-/** An in-memory GitHub transport with the shape of SPEC-011's delivery transport. */
-export function fakeTransport(log: string[] = []) {
-  let prs: { number: number; headSha: string; merged: boolean; mergeSha: string | null }[] = [];
-  let remoteHead: string | null = null;
-  const repository = 'factory-owner/factory-repo';
-  const transport = {
-    verifyIdentity: async () => undefined,
-    branchHead: async () => remoteHead,
-    push: async (_branch: string, sha: string) => {
-      log.push('publish');
-      remoteHead = sha;
+/**
+ * Stand-in for the GitHub transport used by publish and merge. Its interface is not documented
+ * (docs/drive.md only names it), so every call is recorded and then rejected: a run that reaches
+ * publish fails with the method name in its diagnostics instead of touching the network.
+ */
+export function recordingTransport(log: string[] = []): unknown {
+  return new Proxy(
+    {},
+    {
+      get(_target, name) {
+        if (typeof name !== 'string' || name === 'then') return undefined;
+        return async () => {
+          log.push(name);
+          throw new Error(`acceptance fixture: no transport for ${name}`);
+        };
+      },
     },
-    findPullRequests: async () =>
-      prs.map((pr) => ({
-        number: pr.number,
-        headRepository: repository,
-        baseRepository: repository,
-        headRef: BRANCH,
-        baseRef: 'develop',
-        headSha: pr.headSha,
-        body: `Implementation delivery\n\nCloses #22`,
-        state: pr.merged ? 'closed' : 'open',
-        merged: pr.merged,
-        mergeSha: pr.mergeSha,
-      })),
-    createPullRequest: async (_branch: string, body: string) => {
-      const created = {
-        number: PR_NUMBER,
-        headRepository: repository,
-        baseRepository: repository,
-        headRef: BRANCH,
-        baseRef: 'develop',
-        headSha: remoteHead ?? '',
-        body,
-        state: 'open',
-        merged: false,
-        mergeSha: null,
-      };
-      prs = [
-        ...prs,
-        { number: PR_NUMBER, headSha: remoteHead ?? '', merged: false, mergeSha: null },
-      ];
-      return created;
-    },
-    pullRequest: async (number: number) => {
-      const pr = prs.find((p) => p.number === number);
-      return {
-        number,
-        headRepository: repository,
-        baseRepository: repository,
-        headRef: BRANCH,
-        baseRef: 'develop',
-        headSha: pr?.headSha ?? remoteHead ?? '',
-        body: 'Implementation delivery\n\nCloses #22',
-        state: pr?.merged ? 'closed' : 'open',
-        merged: pr?.merged ?? false,
-        mergeSha: pr?.mergeSha ?? null,
-      };
-    },
-    requiredChecks: async () => [
-      { trusted: true, headSha: remoteHead ?? '', name: 'gate', conclusion: 'success' },
-      { trusted: true, headSha: remoteHead ?? '', name: 'commits', conclusion: 'success' },
-    ],
-    postMergeGate: async () => undefined,
-    merge: async (number: number) => {
-      log.push('merge');
-      prs = prs.map((p) => (p.number === number ? { ...p, merged: true, mergeSha: MERGE_SHA } : p));
-    },
-    verifyMerge: async (pr: { number: number }) =>
-      prs.some((p) => p.number === pr.number && p.merged && p.mergeSha === MERGE_SHA),
-  };
-  return transport as unknown as DeliveryTransport & Record<string, unknown>;
+  );
 }
 
 export interface DriveResult {
-  refused: boolean;
-  exitCode?: number;
-  diagnostic: string;
+  /** The exit code drive resolved with, or 2 or 1 from a rejected usage or refusal error. */
+  exitCode: number;
+  /** Parsed step lines from stdout (docs/drive.md). */
+  steps: Step[];
   stdout: string;
   stderr: string;
-  steps: Step[];
+  /** Set when drive rejected instead of resolving. */
+  error?: string | undefined;
+}
+
+export interface DriveDeps {
+  launcher: (spec: unknown) => Promise<unknown>;
+  transport?: unknown;
+  maxSteps?: number;
 }
 
 /**
- * Runs `driveCommand` in-process with injected launchers and transport, capturing stdout and
- * stderr. A throw is reported as a refusal, so both shapes can be asserted.
+ * Runs `driveCommand` in-process. Step lines and diagnostics come through the documented
+ * `stdout` and `stderr` options; no process streams are spied on.
  */
-export async function drive(
-  fx: Fixture,
-  args: string[],
-  deps: { launcher: Launcher; transport?: DeliveryTransport; stepLimit?: number },
-): Promise<DriveResult> {
+export async function drive(fx: Fixture, args: string[], deps: DriveDeps): Promise<DriveResult> {
   const out: string[] = [];
   const err: string[] = [];
-  const outSpy = vi
-    .spyOn(process.stdout, 'write')
-    .mockImplementation((chunk: unknown, ...rest: unknown[]) => {
-      out.push(String(chunk));
-      const done = rest.find((r) => typeof r === 'function') as (() => void) | undefined;
-      done?.();
-      return true;
-    });
-  const errSpy = vi
-    .spyOn(process.stderr, 'write')
-    .mockImplementation((chunk: unknown, ...rest: unknown[]) => {
-      err.push(String(chunk));
-      const done = rest.find((r) => typeof r === 'function') as (() => void) | undefined;
-      done?.();
-      return true;
-    });
+  const options: Record<string, unknown> = {
+    env: fx.env,
+    token: TOKEN,
+    sync: async () => 0,
+    launcher: deps.launcher,
+    transport: deps.transport ?? recordingTransport(),
+    stdout: (text: string) => out.push(text),
+    stderr: (text: string) => err.push(text),
+  };
+  if (deps.maxSteps !== undefined) options.maxSteps = deps.maxSteps;
+  let exitCode: number;
+  let error: string | undefined;
   try {
-    const outcome = (await driveCommand(fx.dir, loadSchemas(join(fx.dir, 'schemas')), args, {
-      env: { ...fx.env, GITHUB_APP_TOKEN: TOKEN },
-      ...deps,
-    } as never)) as { exitCode: number; diagnostic?: string };
-    return finish(out, err, {
-      refused: false,
-      exitCode: outcome.exitCode,
-      diagnostic: outcome.diagnostic ?? '',
-    });
-  } catch (error) {
-    return finish(out, err, { refused: true, diagnostic: (error as Error).message });
-  } finally {
-    outSpy.mockRestore();
-    errSpy.mockRestore();
+    const outcome = await driveCommand(
+      fx.dir,
+      loadSchemas(join(fx.dir, 'schemas')),
+      args,
+      options as never,
+    );
+    exitCode = outcome.exitCode;
+  } catch (failure) {
+    const usage = failure as { exitCode?: unknown; message?: string };
+    exitCode = typeof usage.exitCode === 'number' ? usage.exitCode : 1;
+    error = usage.message ?? String(failure);
   }
-}
-
-function finish(
-  out: string[],
-  err: string[],
-  base: { refused: boolean; exitCode?: number; diagnostic: string },
-): DriveResult {
   const stdout = out.join('').trim();
   const steps = stdout
     .split('\n')
-    .filter((line) => line.trim().startsWith('{'))
+    .filter((line) => line.trim() !== '')
     .map((line) => JSON.parse(line) as Step);
-  return { ...base, stdout, stderr: err.join('').trim(), steps };
-}
-
-/** Exit code of a drive result, whether it returned an outcome or refused by throwing. */
-export function exitOf(result: DriveResult): number {
-  return result.refused ? 1 : (result.exitCode ?? -1);
-}
-
-export function roles(calls: Call[]): string[] {
-  return calls.map((c) => c.role);
+  return { exitCode, steps, stdout, stderr: err.join('').trim(), error };
 }
 
 export { expect };

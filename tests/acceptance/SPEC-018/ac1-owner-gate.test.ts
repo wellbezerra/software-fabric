@@ -6,7 +6,6 @@ import {
   cli,
   drive,
   fakeLaunchers,
-  fakeTransport,
   fixture,
   mainState,
   SPEC,
@@ -27,11 +26,12 @@ describe('SPEC-018 AC1: owner gate', () => {
     const fx = await fixture();
     const before = await mainState(fx);
     const { calls, launcher } = fakeLaunchers(fx);
-    const result = await drive(fx, [SPEC], { launcher, transport: fakeTransport() });
+    const result = await drive(fx, [SPEC], { launcher });
 
-    expect(result.refused).toBe(false);
+    expect(result.error).toBeUndefined();
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('awaiting_owner_approval');
+    expect(result.steps.map((s) => s.step)).toEqual(['awaiting_owner_approval']);
+    expect(result.steps[0]?.exit_code).toBe(0);
     expect(calls).toHaveLength(0);
     expect(await mainState(fx)).toEqual(before);
     expect(await exists(worktreeOf(fx))).toBe(false);
