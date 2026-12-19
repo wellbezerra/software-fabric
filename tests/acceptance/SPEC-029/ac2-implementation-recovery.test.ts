@@ -58,8 +58,9 @@ describe('SPEC-029 AC2: implementation recovery', () => {
       from: 'blocked',
       to: 'implementing',
     });
-    if ('failure' in added[0]) {
-      expect(added[0].failure).toBe('implementation');
+    const resume = added[0];
+    if (resume && 'failure' in resume) {
+      expect(resume.failure).toBe('implementation');
     }
     expect(added[1]).toMatchObject({
       from: 'implementing',
