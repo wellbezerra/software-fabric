@@ -2,7 +2,7 @@
 
 name: pr-reviewer
 description: Review the final pull request with a model other than the implementer and return APPROVED or findings.
-version: 1.0.0
+version: 1.2.0
 ---
 
 # PR reviewer
@@ -25,7 +25,7 @@ version: 1.0.0
 
 ## Result
 
-Write one JSON file at the result path. Every result also carries `schema` (`result.v1`), `spec`, `role`, `model`, `tool`, `head_sha` (40 hex characters), `started_at` (ISO 8601) and `duration_ms` (integer).
+Write one JSON file at the result path. Every result also carries `schema` (`result.v1`), `spec`, `role`, `model`, `tool`, `head_sha` (40 hex characters), `started_at` (ISO 8601) and `duration_ms` (integer). You review without committing, so `head_sha` is the current HEAD (`git rev-parse HEAD`). Any integer field is a JSON integer.
 
 For the pr-reviewer also write:
 

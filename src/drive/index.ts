@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { type SchemaSet, validateText } from '../contracts/index.ts';
+import type { SchemaSet } from '../contracts/index.ts';
 import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
-import { runCommand } from '../run/index.ts';
+import { resultProblem, runCommand } from '../run/index.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
 import { deliveryCommand } from '../workflow/delivery.ts';
 import { snapshot, workflow } from '../workflow/index.ts';
 import { syncAfterTransition } from '../workflow/project.ts';
-import { armed, exists, read } from '../workflow/repository.ts';
+import { armed, exists } from '../workflow/repository.ts';
 import { ensureSpecCheckout } from './checkout.ts';
 import { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
 import {
@@ -37,18 +37,17 @@ function savedResult(root: string, schemas: SchemaSet, id: string): Packet | nul
   const packet = loadPacket(schemas, path);
   const file = join(root, packet.result_path);
   if (!exists(file)) return null;
-  try {
-    if (validateText(schemas, file, read(file)).length > 0) return null;
-    const result = JSON.parse(read(file)) as Record<string, unknown>;
-    const same =
-      result.spec === id &&
-      result.role === packet.role &&
-      result.model === packet.model &&
-      result.head_sha === head(root);
-    return same ? packet : null;
-  } catch {
-    return null;
-  }
+  const problem = resultProblem(schemas, file, {
+    spec: id,
+    role: packet.role,
+    model: packet.model,
+    head: head(root),
+  });
+  if (problem !== null)
+    throw new LedgerError(
+      `${packet.result_path} is not usable for ${id}: ${problem}; it was not submitted; remove it and rerun drive to start a new session`,
+    );
+  return packet;
 }
 
 /**

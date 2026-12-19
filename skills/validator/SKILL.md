@@ -2,7 +2,7 @@
 
 name: validator
 description: Write acceptance tests from the spec alone in a blind phase and report a verdict per criterion.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Validator
@@ -20,9 +20,11 @@ version: 1.1.0
    the proof the criterion names. Use dummy values for secrets, never real ones (R-18).
 3. Run the acceptance tests once and record the first run for each criterion (R-25).
 4. For each criterion record its id, its status and its duration. A failure carries the command, the
-   exit code and the output as evidence. A deferred criterion carries a reason.
+   integer exit code and the output as evidence. A deferred criterion carries a reason.
 5. Never edit code to make a test pass. Report the failure instead.
-6. Shell: Bash runs in a sandbox. The factory always allows `npm run <script>`, `node <file>`,
+6. Commit the acceptance tests with a plain `git commit -m "<message>"`, adding only paths under
+   `tests/acceptance/SPEC-NNN/`. Write the result file last, after that final commit.
+7. Shell: Bash runs in a sandbox. The factory always allows `npm run <script>`, `node <file>`,
    `git status|diff|log`, `git add <paths>` and plain `git commit -m "<message>"`. Other single-line
    commands, such as `grep` or `ls`, are allowed because they run inside the sandbox
    (autoAllowBashIfSandboxed). Multi-line commands, heredocs, shell redirection into files and
@@ -35,6 +37,8 @@ version: 1.1.0
 ## Result
 
 Write one JSON file at the result path. Every result also carries `schema` (`result.v1`), `spec`, `role`, `model`, `tool`, `head_sha` (40 hex characters), `started_at` (ISO 8601) and `duration_ms` (integer).
+
+`head_sha` is the HEAD after your final commit: run `git rev-parse HEAD` after committing and copy its 40 hex characters. Any integer field, such as `evidence.exit_code`, is a JSON integer.
 
 For the validator also write:
 
