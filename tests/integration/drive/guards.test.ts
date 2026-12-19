@@ -222,3 +222,26 @@ it('quarantines the result when the launcher rejects after tampering', async () 
   expect(result.lines[0]).not.toHaveProperty('resumed');
   expect(again.calls[0]?.role).toBe('implementer');
 });
+
+it.each([
+  ['a stale head_sha', { head_sha: 'b'.repeat(40) }, 'head_sha'],
+  ['a wrong model', { model: 'other-model' }, 'model'],
+  ['a missing field', { duration_ms: 'x' }, 'does not validate against result.v1'],
+])('stops with the reason when a saved result has %s', async (_name, patch, reason) => {
+  fx.approve();
+  const inner = fakeLauncher();
+  const crashing: Launcher = async (call) => {
+    await inner.launcher(call);
+    throw new Error('interrupted');
+  };
+  await drive([], { launcher: crashing });
+  const dir = join(fx.tree, '.factory/results', spec);
+  const file = join(dir, readdirSync(dir)[0] ?? '');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...patch }));
+  const { calls, launcher } = fakeLauncher();
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(reason);
+  expect(result.stderr).not.toContain('assignment HEAD changed');
+  expect(calls).toHaveLength(0);
+});

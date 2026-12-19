@@ -31,6 +31,7 @@ ledger only to block on the cost ceiling.
   `result_exists`, `result_valid`; `tool` is `claude` or `codex`.
 - Estimated spend: when the spec has estimated runs, `factory run` and `factory drive` print the `factory budget` warning on stderr at the budget check, before the session.
 - Lock: `.factory/locks/SPEC-NNN.lock` is held from the budget check through the record (see `docs/budget.md`); in the spec checkout of `factory drive` it is a `.factory/` file that stays unchanged during the session, so it is not a violation.
+- Invalid result: when the session ends with a result file that is not `result.v1`, or whose `spec`, `role`, `model` or `head_sha` does not match the packet and the worktree `HEAD`, the run fails with a failure naming the problem (the schema errors, or the mismatched fields) and the file moves to `.factory/quarantine/<id>/`, so no stale invalid result remains.
 - Exit: 0 clean session with a valid result; 1 refusal or failure (stderr diagnostic, record written); 2 usage.
 - Write policy (both tools): after the session the factory lists the paths changed in the worktree since
   the session started (HEAD captured before it): committed, staged, unstaged and untracked, not

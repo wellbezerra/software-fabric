@@ -135,6 +135,34 @@ function resultState(schemas: SchemaSet, file: string) {
   }
 }
 
+/**
+ * Why a present result file is not usable for the assignment, or null when it is. A schema failure
+ * lists the schema errors; otherwise it names which of spec, role, model or head_sha mismatches.
+ */
+export function resultProblem(
+  schemas: SchemaSet,
+  file: string,
+  expected: { spec: string; role: string; model: string; head: string },
+): string | null {
+  let text: string;
+  try {
+    text = read(file);
+  } catch (error) {
+    return `result file cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  const errors = validateText(schemas, file, text);
+  if (errors.length > 0) return `result does not validate against result.v1: ${errors.join('; ')}`;
+  const doc = JSON.parse(text) as Record<string, unknown>;
+  const bad = (['spec', 'role', 'model', 'head_sha'] as const)
+    .filter((key) => doc[key] !== (key === 'head_sha' ? expected.head : expected[key]))
+    .map((key) =>
+      key === 'head_sha'
+        ? `head_sha ${String(doc.head_sha)} is not the current HEAD ${expected.head}`
+        : `${key} ${String(doc[key])} is not the assigned ${expected[key]}`,
+    );
+  return bad.length > 0 ? `result does not match the assignment: ${bad.join('; ')}` : null;
+}
+
 /** Posts the span of a Codex run. Returns a warning text on any failure, never throws. */
 async function exportTrace(
   endpoint: string,
@@ -383,8 +411,17 @@ export async function runCommand(
     }
     violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
     const result = resultState(schemas, resultFile);
-    // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
-    if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
+    const problem =
+      outcome.spawnError || launchError !== undefined || !result.exists
+        ? null
+        : resultProblem(schemas, resultFile, {
+            spec: id,
+            role,
+            model: packet.model,
+            head: headOf(worktree) ?? '',
+          });
+    // Tampering or an invalid result: it never stays resumable. It moves to `.factory/quarantine`.
+    if ((violations.length > 0 || ledgerChanged || problem !== null) && existsSync(resultFile)) {
       const quarantine = join(root, '.factory/quarantine', id);
       mkdirSync(quarantine, { recursive: true });
       renameSync(resultFile, join(quarantine, `${base}.json`));
@@ -413,7 +450,7 @@ export async function runCommand(
     else if (!stream && !doc) failure = 'unparsable claude output';
     else if (doc?.is_error === true) failure = 'claude reported an error';
     else if (!result.exists) failure = 'no result file for the assignment';
-    else if (!result.valid) failure = 'result does not validate against result.v1';
+    else if (problem !== null) failure = problem;
 
     const record: RunRecord = {
       schema: 'run-record.v1',

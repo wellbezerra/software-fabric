@@ -27,7 +27,7 @@ it('names the skill and the defect for each kind of problem', () => {
   const good = text('implementer');
   const cases: [string, string, RegExp][] = [
     ['name', good.replace('name: implementer', 'name: other'), /does not equal the directory/],
-    ['version', good.replace('version: 1.1.0', 'version: 1.0'), /not semver/],
+    ['version', good.replace('version: 1.2.0', 'version: 1.0'), /not semver/],
     ['description', good.replace(/description: .*/, 'description:'), /description is missing/],
     ['section', good.replace('## Never', '## Nope'), /"## Never" is missing/],
     [

@@ -191,7 +191,7 @@ it('AC4 passes telemetry to the child and never the key', async () => {
   expect(call.env).toMatchObject({
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
-    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model},factory.skill_version=1.1.0`,
+    OTEL_RESOURCE_ATTRIBUTES: `factory.spec=${spec},factory.role=implementer,factory.tool=claude,factory.model=${packet.model},factory.skill_version=1.2.0`,
   });
   const settingsFile = call.args[call.args.indexOf('--settings') + 1] as string;
   const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as { otelHeadersHelper: string };
@@ -275,7 +275,7 @@ it('AC6 writes one record and exits 0 only for a valid result', async () => {
   });
   expect(invalid.exitCode).toBe(1);
   expect(recordFile()).toMatchObject({ result_exists: true, result_valid: false });
-  rmSync(join(cwd, packet.result_path));
+  expect(existsSync(join(cwd, packet.result_path))).toBe(false);
   const missing = await runCommand(cwd, schemas, args(), {
     ...fake(packet, { result: null }),
     env: env(),
@@ -379,4 +379,30 @@ it('AC8 bounds --timeout-minutes to 1..1440 and quotes the helper command', asyn
   });
   const file = (calls[0] as LaunchSpec).args.at(-1) as string;
   expect(JSON.parse(readFileSync(file, 'utf8')).otelHeadersHelper).toMatch(/^'.*' '.*'$/);
+});
+
+it('fails and quarantines a result that mismatches the packet, naming the problem', async () => {
+  const packet = approveAndNext();
+  const stale = JSON.parse(validResult(packet));
+  stale.head_sha = 'a'.repeat(40);
+  const out = await runCommand(cwd, schemas, args(), {
+    ...fake(packet, { result: JSON.stringify(stale) }),
+    env: env(),
+  });
+  expect(out.exitCode).toBe(1);
+  expect(out.diagnostic).toContain('head_sha');
+  expect(existsSync(join(cwd, packet.result_path))).toBe(false);
+  expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
+});
+
+it('includes the schema errors when the result is not result.v1', async () => {
+  const packet = approveAndNext();
+  const out = await runCommand(cwd, schemas, args(), {
+    ...fake(packet, { result: '{"schema":"result.v1"}' }),
+    env: env(),
+  });
+  expect(out.exitCode).toBe(1);
+  expect(out.diagnostic).toContain('does not validate against result.v1');
+  expect(out.diagnostic).toContain('required');
+  expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
 });

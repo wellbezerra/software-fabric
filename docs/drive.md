@@ -74,12 +74,12 @@ role and model of the packet and was written at the checkout `HEAD`. If it exist
 without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
 so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
 checkout is dirty: `git status --porcelain --untracked-files=all` lists any path other than the ledger
-(compared by equality); gitignored files such as `.factory/` and `node_modules` do not count. A timeout,
+(compared by equality); gitignored files such as `.factory/` and `node_modules` do not count. A result file for the current packet that is not usable (not `result.v1`, or `spec`, `role`, `model` or `head_sha` not matching the packet and the checkout `HEAD`) stops drive with exit 1, naming the file and the reason: the schema errors, or which fields mismatch. It never falls through to `next`. A timeout,
 non-zero exit or spawn error without tampering may resume.
 
 Quarantine: when `factory run` finds tampering after a session (write violations, `.factory` file changes
 or a ledger change), it moves the result file to `.factory/quarantine/SPEC-NNN/<tip>-<stamp>-<hex>-<role>.json`
-before failing, so a tampered run never leaves a resumable result and a rerun starts a fresh session. Run
+before failing (an invalid result is moved the same way), so a tampered run never leaves a resumable result and a rerun starts a fresh session. Run
 records play no part in resume. Quarantine also applies when the launcher itself fails: the evidence is computed before the error is rethrown. Residual risk: if the drive process is killed mid-session, no post-session
 check ran, so tampering in that window is limited to what the dirty check and `submit`'s own write checks
 catch, and gitignored writes there are not detected.

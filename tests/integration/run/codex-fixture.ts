@@ -132,7 +132,7 @@ export function fake(fx: Fixture, packet: Packet, opts: FakeOptions = {}) {
   const launcher: Launcher = async (call) => {
     calls.push(call);
     opts.act?.(call.cwd);
-    const result = opts.result === undefined ? validResult(fx.cwd, packet, tool) : opts.result;
+    const result = opts.result === undefined ? validResult(call.cwd, packet, tool) : opts.result;
     if (result !== null) {
       mkdirSync(join(fx.cwd, packet.result_path, '..'), { recursive: true });
       writeFileSync(join(fx.cwd, packet.result_path), result);

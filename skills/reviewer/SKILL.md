@@ -2,7 +2,7 @@
 
 name: reviewer
 description: Review a change against the spec and the rules and report findings without editing anything.
-version: 1.0.0
+version: 1.2.0
 ---
 
 # Reviewer
@@ -23,7 +23,7 @@ version: 1.0.0
 
 ## Result
 
-Write one JSON file at the result path. Every result also carries `schema` (`result.v1`), `spec`, `role`, `model`, `tool`, `head_sha` (40 hex characters), `started_at` (ISO 8601) and `duration_ms` (integer).
+Write one JSON file at the result path. Every result also carries `schema` (`result.v1`), `spec`, `role`, `model`, `tool`, `head_sha` (40 hex characters), `started_at` (ISO 8601) and `duration_ms` (integer). `head_sha` is the HEAD after your final commit (the current HEAD when you commit nothing): run `git rev-parse HEAD` after committing and copy its 40 hex characters. Any integer field, such as `evidence.exit_code`, is a JSON integer.
 
 For the reviewer also write:
 
