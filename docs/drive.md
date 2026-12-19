@@ -50,11 +50,13 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
 
 ## Stops and exit codes
 
-- `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Drive
-  never recovers a block: after the recovery action (`factory submit --failure ...`, or the owner raising
-  the budget) rerun drive.
+- `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Recovering
+  a block is outside drive: from `blocked`, `next` and `submit` refuse ("cannot assign work in blocked"), and
+  drive never moves out of it.
 - Not converging, exit 1: before the validator starts when the validation round of the ledger is the third
-  (rounds count full-gate attempts, including those after a PR review requested changes), and before the
+  (a round advances when a PR review requests changes: reviewing, implementing, validating again, which is how
+  drive reaches the limit)
+  and before the
   21st step of one invocation.
 - A failed session, a refused step or a failed Project sync stops with exit 1.
 - Exit 0 at `merged` or the owner gate, 1 on any stop or refusal, 2 on invalid usage.
@@ -100,7 +102,34 @@ driveCommand(root: string, schemas: SchemaSet, args: string[], options?: DriveOp
 `step` values: `implementer`, `validator`, `publish`, `pr-reviewer`, `merge`; and for terminal reports
 `awaiting_owner_approval` (draft) and `merged` (started already merged).
 
-Block classes: drive submits validator results without `--failure`, so a `REJECTED` result or a failed full
-gate blocks without a class. The recovery action sets it: `factory submit SPEC-NNN --failure test` (test-bug,
-back to `validating` with a fresh validator) or `--failure implementation` (implementation-bug, back to
-`implementing`); see [Local workflow](workflow.md). A cost block is `failure: budget` ([budget](budget.md)).
+Block classes: drive submits validator results without `--failure`, so a rejected validation or a failed
+full gate blocks without a class. A test-bug or implementation-bug class comes only from a manual
+`factory submit SPEC-NNN --failure test|implementation` of a rejected validator result (see
+[Local workflow](workflow.md)); drive stops on it with exit 1. A cost block is `failure: budget`
+([budget](budget.md)). To reach `reviewing`, a validator result needs `criteria` entries for exactly the
+spec's own ACs, each once, all `pass` (or `deferred` where the spec declares it), and a green full gate.
+
+Shapes a fake needs (see also [run](run.md) and [delivery](delivery.md)):
+
+```ts
+import { loadSchemas } from '../src/contracts/index.ts'; // loadSchemas(schemaDir: string): SchemaSet; use <repo>/schemas
+type Launcher = (spec: LaunchSpec) => Promise<LaunchOutcome>;
+interface LaunchSpec { command: string; args: string[]; cwd: string; env: Record<string, string>; timeoutMs: number }
+interface LaunchOutcome { exitCode: number | null; stdout: string; stderr: string; timedOut: boolean; spawnError?: string }
+interface DeliveryTransport {
+  verifyIdentity(config: GitHubConfig): Promise<void>;
+  branchHead(branch: string): Promise<string | null>;
+  push(branch: string, sha: string): Promise<void>;
+  findPullRequests(branch: string): Promise<PullRequest[]>;
+  createPullRequest(branch: string, body: string): Promise<PullRequest>;
+  pullRequest(number: number): Promise<PullRequest>;
+  requiredChecks(pr: PullRequest): Promise<RequiredCheck[]>;
+  postMergeGate(sha: string): Promise<void>;
+  merge(number: number, sha: string): Promise<void>;
+  verifyMerge(pr: PullRequest): Promise<boolean>;
+}
+```
+
+A launcher writes the role's `result.v1` JSON at `<cwd>/<packet result_path>` (`.factory/results/<id>/<tip>.json`)
+and returns `stdout` with a Claude Code result document (`{"type":"result","is_error":false,...}`) for `claude`,
+or Codex JSONL with a `turn.completed` event for `codex`.
