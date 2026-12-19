@@ -93,10 +93,10 @@ it('refuses to submit a saved result from a dirty spec checkout', async () => {
   const inner = fakeLauncher();
   const crashing: Launcher = async (call) => {
     await inner.launcher(call);
-    writeFileSync(join(call.cwd, 'stray.txt'), 'x\n');
     throw new Error('interrupted');
   };
   await drive([], { launcher: crashing });
+  writeFileSync(join(fx.tree, 'stray.txt'), 'x\n');
   const { calls, launcher } = fakeLauncher();
   const result = await drive([], { launcher });
   expect(result.exitCode).toBe(1);
@@ -187,4 +187,38 @@ it('links node_modules into the checkout and still resumes with ignored dependen
   const result = await drive([], { launcher: again.launcher, transport: fakeTransport(head) });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.lines[0]).toMatchObject({ resumed: true });
+});
+
+it('flags and quarantines a write through the node_modules link', async () => {
+  mkdirSync(join(fx.cwd, 'node_modules/pkg'), { recursive: true });
+  writeFileSync(join(fx.cwd, 'node_modules/pkg/index.js'), 'x\n');
+  fx.approve();
+  const inner = fakeLauncher();
+  const launcher: Launcher = async (call) => {
+    writeFileSync(join(call.cwd, 'node_modules/pkg/index.js'), 'tampered\n');
+    return inner.launcher(call);
+  };
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('node_modules/pkg/index.js');
+  expect(readdirSync(join(fx.tree, '.factory/quarantine', spec))).toHaveLength(1);
+  expect(readdirSync(join(fx.tree, '.factory/results', spec))).toEqual([]);
+});
+
+it('quarantines the result when the launcher rejects after tampering', async () => {
+  fx.approve();
+  const inner = fakeLauncher();
+  const launcher: Launcher = async (call) => {
+    await inner.launcher(call);
+    writeFileSync(join(call.cwd, '.factory/stray.txt'), 'x\n');
+    throw new Error('launcher crashed');
+  };
+  const first = await drive([], { launcher });
+  expect(first.exitCode).toBe(1);
+  expect(first.stderr).toContain('launcher crashed');
+  expect(readdirSync(join(fx.tree, '.factory/quarantine', spec))).toHaveLength(1);
+  const again = fakeLauncher();
+  const result = await drive([], { launcher: again.launcher, transport: fakeTransport(head) });
+  expect(result.lines[0]).not.toHaveProperty('resumed');
+  expect(again.calls[0]?.role).toBe('implementer');
 });

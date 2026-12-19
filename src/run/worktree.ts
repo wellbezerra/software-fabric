@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { LedgerError } from '../ledger/index.ts';
 import { exists } from '../workflow/repository.ts';
@@ -135,4 +135,42 @@ export function changedFactory(
   for (const [name, print] of after) if (before.get(name) !== print) names.add(name);
   for (const name of before.keys()) if (!after.has(name)) names.add(name);
   return [...names].sort();
+}
+
+/**
+ * Size and mtime of every entry under the target of a `node_modules` symlink in `root`, keyed
+ * `node_modules/<relative path>`, without following nested symlinks. Null when `node_modules` is
+ * absent or not a symlink. The walk is the factory's own check of writes through the link.
+ */
+export function snapshotLinked(root: string): ReadonlyMap<string, string> | null {
+  const link = join(root, 'node_modules');
+  let target: string;
+  try {
+    if (!lstatSync(link).isSymbolicLink()) return null;
+    target = realpathSync(link);
+  } catch {
+    return null;
+  }
+  const found = new Map<string, string>();
+  const walk = (dir: string, prefix: string) => {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      const key = `${prefix}/${entry.name}`;
+      try {
+        const stat = lstatSync(path);
+        found.set(key, `${stat.size}:${stat.mtimeMs}`);
+        if (entry.isDirectory()) walk(path, key);
+      } catch {
+        // Vanished while walking: it is absent now.
+      }
+    }
+  };
+  walk(target, 'node_modules');
+  return found;
 }

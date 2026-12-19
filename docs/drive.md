@@ -77,12 +77,12 @@ non-zero exit or spawn error without tampering may resume.
 Quarantine: when `factory run` finds tampering after a session (write violations, `.factory` file changes
 or a ledger change), it moves the result file to `.factory/quarantine/SPEC-NNN/<tip>-<stamp>-<hex>-<role>.json`
 before failing, so a tampered run never leaves a resumable result and a rerun starts a fresh session. Run
-records play no part in resume. Residual risk: if the drive process is killed mid-session, no post-session
+records play no part in resume. Quarantine also applies when the launcher itself fails: the evidence is computed before the error is rethrown. Residual risk: if the drive process is killed mid-session, no post-session
 check ran, so tampering in that window is limited to what the dirty check and `submit`'s own write checks
 catch, and gitignored writes there are not detected.
 
 Dependencies: when drive creates the checkout and the main root has `node_modules`, it symlinks it into the
-checkout (an ignored entry, added to the repository's `info/exclude` as `/node_modules`), so gates run.
+checkout (an ignored entry, added to the repository's `info/exclude` as `/node_modules`), so gates run. Because the link points into the main checkout, the factory also walks the link target before and after each session (`lstat` size and mtime, nested symlinks not followed; about 60 to 80 ms for this repository's 11k entries) and reports any change as a write violation on `node_modules/...`, which quarantines the result. The tool sandboxes also deny writes outside the session directory by real path; the walk is the factory's own check, not the sandbox's. A write that restores size and mtime, or a process that escapes the group, remains a residual risk.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.

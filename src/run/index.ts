@@ -53,6 +53,7 @@ import {
   prepareWorktree,
   snapshotFactory,
   snapshotIgnored,
+  snapshotLinked,
 } from './worktree.ts';
 
 export { buildCodexArgs, parseCodexStream } from './codex.ts';
@@ -288,6 +289,7 @@ export async function runCommand(
   }
 
   const factoryBefore = inRoot ? snapshotFactory(root) : null;
+  const linkedBefore = inRoot ? snapshotLinked(root) : null;
   let launchError: unknown;
   let outcome: LaunchOutcome = { exitCode: null, stdout: '', stderr: '', timedOut: false };
   try {
@@ -311,13 +313,14 @@ export async function runCommand(
       else rmSync(ledgerFile, { force: true });
     }
   }
-  if (launchError !== undefined) throw launchError;
   const factoryViolations =
     factoryBefore === null
       ? []
       : changedFactory(factoryBefore, snapshotFactory(root)).filter(
           (path) => path !== packet.result_path,
         );
+  const linkedViolations =
+    linkedBefore === null ? [] : changedFactory(linkedBefore, snapshotLinked(root) ?? new Map());
 
   let violations: string[] = [];
   let listingFailed = false;
@@ -334,7 +337,7 @@ export async function runCommand(
           !packet.writes.some((glob) => matchesGlob(path, glob)),
       );
   }
-  violations = [...new Set([...violations, ...factoryViolations])].sort();
+  violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
   const result = resultState(schemas, resultFile);
   // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
   if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
@@ -342,6 +345,7 @@ export async function runCommand(
     mkdirSync(quarantine, { recursive: true });
     renameSync(resultFile, join(quarantine, `${base}.json`));
   }
+  if (launchError !== undefined) throw launchError;
   const doc = codex ? undefined : claudeDocument(outcome.stdout);
   const usage = (doc?.usage ?? {}) as Record<string, unknown>;
   const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
