@@ -9,6 +9,7 @@ import { LedgerError, type LedgerEvent, transition, verifyHistory } from '../led
 import { parseFrontMatter } from '../specs/index.ts';
 import { snapshot } from '../workflow/index.ts';
 import { armed, exists, readSpec } from '../workflow/repository.ts';
+import { readUnmeasuredRunUsd } from './prices.ts';
 import {
   type BudgetChallenge,
   type BudgetReport,
@@ -17,7 +18,7 @@ import {
   type SpecRisk,
 } from './types.ts';
 
-export { costUsd, readPrices } from './prices.ts';
+export { costUsd, readPrices, readUnmeasuredRunUsd } from './prices.ts';
 export type * from './types.ts';
 export { DEFAULT_CEILINGS } from './types.ts';
 
@@ -63,7 +64,7 @@ function baseCeiling(root: string, schemas: SchemaSet, id: string) {
   return { kind, risk, base: configured };
 }
 
-function spendOf(root: string, id: string) {
+function spendOf(root: string, id: string, charge: number) {
   const dir = join(root, '.factory/runs', id);
   let names: string[] = [];
   try {
@@ -72,22 +73,21 @@ function spendOf(root: string, id: string) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       throw new LedgerError(`${dir}: cannot read run records`);
   }
-  let spend = 0;
+  let measured = 0;
   const unmeasured: string[] = [];
   for (const name of names) {
     if (!name.endsWith('.json') || name.endsWith('.settings.json')) continue;
-    let record: { schema?: unknown; cost_usd?: unknown } | null;
+    let record: { schema?: unknown; cost_usd?: unknown } | null = null;
     try {
       record = JSON.parse(readFileSync(join(dir, name), 'utf8'));
     } catch {
-      continue;
+      // Unreadable: charged as estimated below.
     }
-    if (record?.schema !== 'run-record.v1') continue;
-    const cost = record.cost_usd;
-    if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) spend += cost;
+    const cost = record?.schema === 'run-record.v1' ? record.cost_usd : undefined;
+    if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) measured += cost;
     else unmeasured.push(name);
   }
-  return { spend: usd(spend), unmeasured };
+  return { measured: usd(measured), estimated: usd(unmeasured.length * charge), unmeasured };
 }
 
 function ledgerEvents(root: string, id: string): LedgerEvent[] {
@@ -111,7 +111,9 @@ export function budgetReport(
   );
   const raised = usd(raises.reduce((sum, value) => sum + value, 0));
   const ceiling = usd(base + raised);
-  const { spend, unmeasured } = spendOf(root, id);
+  const charge = readUnmeasuredRunUsd(root);
+  const { measured, estimated, unmeasured } = spendOf(root, id, charge);
+  const spend = usd(measured + estimated);
   return {
     spec: id,
     kind,
@@ -121,6 +123,10 @@ export function budgetReport(
     raised_usd: raised,
     ceiling_usd: ceiling,
     spend_usd: spend,
+    measured_usd: measured,
+    estimated_usd: estimated,
+    estimated_runs: unmeasured.length,
+    unmeasured_run_usd: charge,
     unmeasured_runs: unmeasured.length,
     unmeasured,
     remaining_usd: Math.max(0, usd(ceiling - spend)),

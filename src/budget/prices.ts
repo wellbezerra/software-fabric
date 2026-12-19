@@ -77,3 +77,30 @@ export function costUsd(
     1_000_000;
   return Math.round(usd * 1e6) / 1e6;
 }
+
+/** The default charge in USD for a run whose cost was not measured. */
+export const DEFAULT_UNMEASURED_RUN_USD = 1;
+
+/**
+ * Reads `factory.yaml` `budget.unmeasured_run_usd`: the USD charged for a run without a measured
+ * cost (timeout, unparsable output, no price) and for an unreadable or invalid run record. Absent
+ * gives {@link DEFAULT_UNMEASURED_RUN_USD}; anything but a non-negative number throws a
+ * {@link LedgerError} (exit 1).
+ */
+export function readUnmeasuredRunUsd(root: string): number {
+  let budget: unknown;
+  try {
+    budget = (
+      parse(readFileSync(join(root, 'factory.yaml'), 'utf8')) as { budget?: unknown } | null
+    )?.budget;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_UNMEASURED_RUN_USD;
+    throw new LedgerError('factory.yaml: cannot read budget');
+  }
+  if (budget === undefined || budget === null) return DEFAULT_UNMEASURED_RUN_USD;
+  if (typeof budget !== 'object' || Array.isArray(budget))
+    throw new LedgerError('factory.yaml: budget must be a mapping');
+  const value = (budget as Record<string, unknown>).unmeasured_run_usd;
+  if (value === undefined) return DEFAULT_UNMEASURED_RUN_USD;
+  return amount(value, 'budget.unmeasured_run_usd', true) as number;
+}

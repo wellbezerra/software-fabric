@@ -1,11 +1,15 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import { verifyRaiseToken, verifyToken } from '../../../src/approval/token.ts';
 import {
   type BudgetReport,
   DEFAULT_CEILINGS,
   exhausted,
   exhaustedMessage,
+  readUnmeasuredRunUsd,
 } from '../../../src/budget/index.ts';
 
 const pair = generateKeyPairSync('ed25519');
@@ -36,6 +40,10 @@ function report(spend: number, ceiling: number): BudgetReport {
     raised_usd: 0,
     ceiling_usd: ceiling,
     spend_usd: spend,
+    measured_usd: spend,
+    estimated_usd: 0,
+    estimated_runs: 0,
+    unmeasured_run_usd: 1,
     unmeasured_runs: 0,
     unmeasured: [],
     remaining_usd: Math.max(0, ceiling - spend),
@@ -74,4 +82,36 @@ it('verifies a signed budget.v1 token and nothing else', () => {
   ])
     expect(() => verifyRaiseToken(token(bad), key)).toThrow(/invalid/);
   expect(() => verifyToken(token(valid), key)).toThrow(/invalid/);
+});
+
+describe('readUnmeasuredRunUsd', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  function config(text: string | null): string {
+    const dir = mkdtempSync(join(tmpdir(), 'factory-unmeasured-'));
+    dirs.push(dir);
+    if (text !== null) writeFileSync(join(dir, 'factory.yaml'), text);
+    return dir;
+  }
+
+  it('defaults to 1 without a file, a budget map or the key', () => {
+    expect(readUnmeasuredRunUsd(config(null))).toBe(1);
+    expect(readUnmeasuredRunUsd(config('armed: true\n'))).toBe(1);
+    expect(readUnmeasuredRunUsd(config('budget: {}\n'))).toBe(1);
+  });
+
+  it('reads a configured non-negative number, zero included', () => {
+    expect(readUnmeasuredRunUsd(config('budget:\n  unmeasured_run_usd: 2.5\n'))).toBe(2.5);
+    expect(readUnmeasuredRunUsd(config('budget:\n  unmeasured_run_usd: 0\n'))).toBe(0);
+  });
+
+  it('refuses anything else', () => {
+    for (const bad of ['-1', '"1"', 'null', '[1]'])
+      expect(() => readUnmeasuredRunUsd(config(`budget:\n  unmeasured_run_usd: ${bad}\n`))).toThrow(
+        /budget\.unmeasured_run_usd/,
+      );
+    expect(() => readUnmeasuredRunUsd(config('budget: 3\n'))).toThrow(/budget must be a mapping/);
+  });
 });
