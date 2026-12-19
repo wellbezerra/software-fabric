@@ -69,3 +69,38 @@ so no event is written twice.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.
+
+## Offline use
+
+Module `src/drive/index.ts`:
+
+```ts
+driveCommand(root: string, schemas: SchemaSet, args: string[], options?: DriveOptions): Promise<DriveOutcome>
+```
+
+`args` is `[ 'SPEC-NNN', '--rail', '<role>=<rail>', ... ]`, without the word `drive`. A usage error rejects with a
+`LedgerError` whose `exitCode` is 2; every other refusal or stop resolves with `exitCode` 1.
+
+`DriveOptions`, all optional:
+
+- `launcher`: replaces the process that starts `claude` or `codex` (receives the launch spec, returns the outcome).
+- `exporter`: replaces the Codex trace exporter.
+- `env`: environment given to sessions (default `process.env`).
+- `now`: clock for run records.
+- `transport`: replaces the GitHub transport used by `publish` and `merge`.
+- `token`: GitHub App token for the real transport.
+- `sync`: `(root, id, token?) => Promise<number>`, Project sync after a ledger change; 0 is success.
+- `stdout`: receives each step line with its newline (default stdout).
+- `stderr`: receives diagnostics (default stderr).
+- `maxSteps`: step limit of one invocation (default 20).
+
+`DriveOutcome` is `{ exitCode: 0 | 1, steps: StepLine[] }`, where `steps` holds the printed lines
+(`spec`, `step`, `role`, `tool`, `state_before`, `state_after`, `exit_code`, optional `resumed`, `failure`).
+
+`step` values: `implementer`, `validator`, `publish`, `pr-reviewer`, `merge`; and for terminal reports
+`awaiting_owner_approval` (draft) and `merged` (started already merged).
+
+Block classes: drive submits validator results without `--failure`, so a `REJECTED` result or a failed full
+gate blocks without a class. The recovery action sets it: `factory submit SPEC-NNN --failure test` (test-bug,
+back to `validating` with a fresh validator) or `--failure implementation` (implementation-bug, back to
+`implementing`); see [Local workflow](workflow.md). A cost block is `failure: budget` ([budget](budget.md)).
