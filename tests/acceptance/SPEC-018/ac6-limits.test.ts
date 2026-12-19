@@ -25,12 +25,15 @@ describe('SPEC-018 AC6: convergence limits', () => {
     });
     const result = await drive(fx, [SPEC], { launcher, transport: recordingTransport() });
 
-    expect(result.error).toBeUndefined();
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toMatch(/converg/i);
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.exitCode, result.stderr).toBe(1);
+    expect(result.stderr, result.stderr).toMatch(/converg/i);
     // Two validation rounds ran; the third was refused before its validator launched.
     expect(calls.filter((c) => c.role === 'validator')).toHaveLength(2);
-    expect(result.steps.map((s) => s.step)).toEqual([
+    expect(
+      result.steps.map((s) => s.step),
+      result.stderr,
+    ).toEqual([
       'implementer',
       'validator',
       'publish',

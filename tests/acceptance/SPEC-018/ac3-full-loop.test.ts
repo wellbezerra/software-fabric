@@ -21,8 +21,8 @@ describe('SPEC-018 AC3: full loop', () => {
     const { calls, launcher } = fakeLaunchers(fx);
     const result = await drive(fx, [SPEC], { launcher, transport: recordingTransport(order) });
 
-    expect(result.error).toBeUndefined();
-    expect(result.exitCode).toBe(0);
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.exitCode, result.stderr).toBe(0);
     expect(calls.map((c) => c.role)).toEqual(['implementer', 'validator', 'pr-reviewer']);
     expect(result.steps.map((s) => s.step)).toEqual([
       'implementer',

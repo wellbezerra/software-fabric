@@ -24,6 +24,9 @@ export const WORKTREE = `.factory/worktrees/${SPEC}`;
 /** Dummy token; the factory only receives it through the documented `token` option. */
 export const TOKEN = 'launcher-supplied-value-123';
 export const PR_NUMBER = 42;
+export const OWNER = 'factory-owner';
+export const REPO = 'factory-repo';
+export const REPOSITORY = `${OWNER}/${REPO}`;
 const cases: string[] = [];
 
 /**
@@ -198,7 +201,7 @@ export async function fixture(
   await writeFile(join(dir, 'models.yaml'), options.models ?? MODELS_YAML);
   await writeFile(
     join(dir, 'factory.yaml'),
-    `armed: ${options.armed ?? true}\ngithub:\n  owner: factory-owner\n  repo: factory-repo\n  appId: 1234\n`,
+    `armed: ${options.armed ?? true}\ngithub:\n  owner: ${OWNER}\n  repo: ${REPO}\n  appId: 1234\n`,
   );
   // The ledger is untracked in the main checkout (the worktree receives a copy of it).
   await writeFile(join(dir, '.gitignore'), '.factory/\ndocs/ledger/\n');
@@ -252,7 +255,7 @@ export async function fixture(
   await writeFile(join(dir, 'src/placeholder.txt'), 'fixture\n');
   await git(dir, 'add', '.');
   await git(dir, 'commit', '-qm', 'test: create drive fixture');
-  await git(dir, 'remote', 'add', 'origin', 'https://github.com/factory-owner/factory-repo.git');
+  await git(dir, 'remote', 'add', 'origin', `https://github.com/${REPOSITORY}.git`);
   return fx;
 }
 
@@ -436,25 +439,36 @@ export function fakeLaunchers(fx: Fixture, behaviour: Partial<Record<string, Beh
   return { calls, launcher };
 }
 
-/**
- * In-memory stand-in for the DeliveryTransport of docs/drive.md. Every call is recorded in `log`
- * and answered from the fixture's own state, so publish and merge never touch the network. The
- * PullRequest and RequiredCheck shapes are not documented; the fields below are the ones the
- * fake provides (number, head, base, state, merged, name, status, conclusion).
- */
+/** In-memory DeliveryTransport (docs/drive.md): head is the pushed HEAD; only open PRs are listed. */
 export function recordingTransport(log: string[] = []): unknown {
+  interface PullState {
+    number: number;
+    headRef: string;
+    headSha: string;
+    body: string;
+    state: 'open' | 'closed';
+    merged: boolean;
+    mergeSha: string | null;
+  }
   const heads = new Map<string, string>();
-  const pulls: Array<{ number: number; branch: string; sha: string }> = [];
-  const shape = (pull: { number: number; branch: string; sha: string }) => ({
+  const pulls: PullState[] = [];
+  const view = (pull: PullState) => ({
     number: pull.number,
-    title: `${pull.branch}`,
-    body: '',
-    url: `https://github.com/factory-owner/factory-repo/pull/${pull.number}`,
-    state: 'open',
-    merged: false,
-    head: { ref: pull.branch, sha: pull.sha },
-    base: { ref: 'develop' },
+    headRepository: REPOSITORY,
+    baseRepository: REPOSITORY,
+    headRef: pull.headRef,
+    baseRef: 'develop',
+    headSha: pull.headSha,
+    body: pull.body,
+    state: pull.state,
+    merged: pull.merged,
+    mergeSha: pull.mergeSha,
   });
+  const find = (number: number): PullState => {
+    const pull = pulls.find((p) => p.number === number);
+    if (!pull) throw new Error(`acceptance fixture: no pull request ${number}`);
+    return pull;
+  };
   const methods = {
     async verifyIdentity() {},
     async branchHead(branch: string) {
@@ -462,31 +476,50 @@ export function recordingTransport(log: string[] = []): unknown {
     },
     async push(branch: string, sha: string) {
       heads.set(branch, sha);
+      // An open pull request follows its branch, as on GitHub.
+      for (const pull of pulls)
+        if (pull.headRef === branch && pull.state === 'open') pull.headSha = sha;
     },
     async findPullRequests(branch: string) {
-      return pulls.filter((p) => p.branch === branch).map(shape);
+      return pulls.filter((p) => p.headRef === branch && p.state === 'open').map(view);
     },
-    async createPullRequest(branch: string) {
-      const pull = { number: PR_NUMBER, branch, sha: heads.get(branch) ?? '' };
+    async createPullRequest(branch: string, body: string) {
+      const headSha = heads.get(branch);
+      if (!headSha) throw new Error(`acceptance fixture: branch ${branch} was not pushed`);
+      const pull: PullState = {
+        number: PR_NUMBER,
+        headRef: branch,
+        headSha,
+        body,
+        state: 'open',
+        merged: false,
+        mergeSha: null,
+      };
       pulls.push(pull);
-      return shape(pull);
+      return view(pull);
     },
     async pullRequest(number: number) {
-      const pull = pulls.find((p) => p.number === number);
-      if (!pull) throw new Error(`acceptance fixture: no pull request ${number}`);
-      return shape(pull);
+      return view(find(number));
     },
-    async requiredChecks() {
+    async requiredChecks(pr: { headSha: string }) {
       return ['gate', 'commits'].map((name) => ({
         name,
-        status: 'completed',
+        headSha: pr.headSha,
+        trusted: true,
         conclusion: 'success',
       }));
     },
     async postMergeGate() {},
-    async merge() {},
-    async verifyMerge() {
-      return true;
+    async merge(number: number, sha: string) {
+      const pull = find(number);
+      if (pull.headSha !== sha) throw new Error('acceptance fixture: merge sha is not the head');
+      pull.state = 'closed';
+      pull.merged = true;
+      pull.mergeSha = sha;
+    },
+    async verifyMerge(pr: { number: number }) {
+      const pull = find(pr.number);
+      return pull.merged && pull.mergeSha !== null;
     },
   };
   return new Proxy(methods as Record<string, (...args: unknown[]) => Promise<unknown>>, {

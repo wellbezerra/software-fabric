@@ -57,7 +57,7 @@ describe('SPEC-018 AC7: resume', () => {
       transport: recordingTransport(),
     });
 
-    expect(rerun.exitCode).toBe(0);
+    expect(rerun.exitCode, rerun.stderr).toBe(0);
     expect(second.calls.map((c) => c.role)).toEqual(['validator', 'pr-reviewer']);
     const events = await worktreeEvents(worktreeOf(fx));
     expect(events.at(-1)?.to).toBe('merged');
