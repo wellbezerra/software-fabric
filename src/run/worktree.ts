@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { LedgerError } from '../ledger/index.ts';
 import { exists } from '../workflow/repository.ts';
@@ -95,4 +96,43 @@ export function changedSince(
   for (const [name, print] of ignoredNow) if (ignoredBefore.get(name) !== print) names.push(name);
   for (const name of ignoredBefore.keys()) if (!ignoredNow.has(name)) names.push(name);
   return [...new Set(names)].sort();
+}
+
+/** Size and sha256 of every file under `<root>/.factory`, keyed by path relative to `root`. */
+export function snapshotFactory(root: string): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  const walk = (dir: string) => {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(join(root, dir), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isSymbolicLink()) found.set(path, 'symlink');
+      else {
+        try {
+          const bytes = readFileSync(join(root, path));
+          found.set(path, `${bytes.length}:${createHash('sha256').update(bytes).digest('hex')}`);
+        } catch {
+          found.set(path, 'unreadable');
+        }
+      }
+    }
+  };
+  walk('.factory');
+  return found;
+}
+
+/** Paths added, changed or removed between two {@link snapshotFactory} snapshots, sorted. */
+export function changedFactory(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): string[] {
+  const names = new Set<string>();
+  for (const [name, print] of after) if (before.get(name) !== print) names.add(name);
+  for (const name of before.keys()) if (!after.has(name)) names.add(name);
+  return [...names].sort();
 }

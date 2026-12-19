@@ -38,10 +38,12 @@ import type {
   WorkRole,
 } from './types.ts';
 import {
+  changedFactory,
   changedSince,
   headOf,
   isSpecWorktree,
   prepareWorktree,
+  snapshotFactory,
   snapshotIgnored,
 } from './worktree.ts';
 
@@ -277,8 +279,27 @@ export async function runCommand(
     };
   }
 
+  const factoryBefore = inRoot ? snapshotFactory(root) : null;
   const outcome: LaunchOutcome = await launcher(spec);
   const endedAt = now();
+
+  // In the spec checkout the session shares the factory files: put the ledger back and flag any
+  // change to `.factory/` other than the result file, whatever the way the session ended.
+  let ledgerChanged = false;
+  if (inRoot) {
+    const ledgerNow = exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+    ledgerChanged =
+      ledgerNow === null || ledgerBefore === null
+        ? ledgerNow !== ledgerBefore
+        : !ledgerNow.equals(ledgerBefore);
+    if (ledgerChanged && ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
+  }
+  const factoryViolations =
+    factoryBefore === null
+      ? []
+      : changedFactory(factoryBefore, snapshotFactory(root)).filter(
+          (path) => path !== packet.result_path,
+        );
 
   let violations: string[] = [];
   let listingFailed = false;
@@ -295,12 +316,7 @@ export async function runCommand(
           !packet.writes.some((glob) => matchesGlob(path, glob)),
       );
   }
-  const ledgerNow = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
-  const ledgerChanged =
-    inRoot &&
-    (ledgerNow === null || ledgerBefore === null
-      ? ledgerNow !== ledgerBefore
-      : !ledgerNow.equals(ledgerBefore));
+  violations = [...new Set([...violations, ...factoryViolations])].sort();
   const result = resultState(schemas, resultFile);
   const doc = codex ? undefined : claudeDocument(outcome.stdout);
   const usage = (doc?.usage ?? {}) as Record<string, unknown>;
@@ -309,14 +325,15 @@ export async function runCommand(
   const outputTokens = stream ? stream.outputTokens : count(usage.output_tokens);
   const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
   let failure: string | null = null;
-  if (outcome.spawnError)
+  if (ledgerChanged)
+    failure = `the session changed the ledger docs/ledger/${id}.jsonl; the original bytes were restored`;
+  else if (outcome.spawnError)
     failure =
       outcome.spawnError === 'ENOENT'
         ? `${tool} binary not found`
         : `cannot start ${tool} (${outcome.spawnError})`;
   else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
   else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
-  else if (ledgerChanged) failure = 'the session changed the ledger';
   else if (listingFailed) failure = 'cannot list the changes in the worktree';
   else if (violations.length > 0)
     failure = `changes outside the packet writes: ${violations.join(', ')}`;

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
-import { head } from '../ledger/git.ts';
+import { clean, head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { runCommand } from '../run/index.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
@@ -131,6 +131,13 @@ export async function driveCommand(
         if (plan.kind === 'session') {
           const saved = savedResult(wt, schemas, id);
           if (saved) {
+            try {
+              clean(wt, `docs/ledger/${id}.jsonl`);
+            } catch {
+              throw new LedgerError(
+                'the spec checkout has uncommitted or untracked changes; refusing to submit the saved result',
+              );
+            }
             line.tool = saved.rail === 'openai' ? 'codex' : 'claude';
             line.resumed = true;
           } else {

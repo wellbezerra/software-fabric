@@ -14,8 +14,11 @@ factory and never approves, raises a budget, merges into `main` or force pushes.
   checkout is not a worktree on that branch. The main checkout files, branch and ledger are never written.
 - Every `next`, `run`, `submit`, `publish`, `merge` and `sync` step uses the checkout as the factory root,
   so the commits made there are the delivery. When the root is `.factory/worktrees/SPEC-NNN`, `factory run`
-  uses the root itself as the session directory. The write policy still applies; the factory ignores
-  `.factory/` and the spec ledger in that listing, and a session that changes the ledger fails.
+  uses the root itself as the session directory. The write policy still applies, and the factory files are guarded: any change under `.factory/` during
+  the session other than the packet `result_path` (runs, packets, settings, other results; additions, edits
+  and deletions, compared by size and hash) is a write violation. A session that changes the ledger, whatever
+  way it ends (success, non-zero exit, timeout, spawn error), fails the run naming the ledger, and the
+  original ledger bytes are restored.
 
 ## Steps
 
@@ -66,7 +69,9 @@ A rerun continues from the ledger state. Before assigning a role, drive looks fo
 current assignment: a file at the packet `result_path` that validates against `result.v1`, names the spec,
 role and model of the packet and was written at the checkout `HEAD`. If it exists, drive submits it
 without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
-so no event is written twice.
+so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
+checkout has uncommitted or untracked changes other than the ledger, since the interrupted session was not
+write-checked.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.

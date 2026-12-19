@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { driveCommand } from '../../../src/drive/index.ts';
 import { verifyHistory } from '../../../src/ledger/index.ts';
-import type { Launcher } from '../../../src/run/types.ts';
+import type { Launcher, LaunchOutcome } from '../../../src/run/types.ts';
 import { workflow } from '../../../src/workflow/index.ts';
 import {
   branch,
@@ -403,5 +403,74 @@ it('uses the spec checkout as the session directory and still enforces the write
   expect(result.stderr).toContain('changes outside the packet writes: stray.txt');
   expect(inner.calls[0]?.cwd).toBe(fx.tree);
   expect(existsSync(join(fx.tree, '.factory/results', spec))).toBe(true);
+  expect(states().at(-1)).toBe('implementing');
+});
+
+const tamper = (act: (cwd: string) => void, outcome: Partial<LaunchOutcome> = {}): Launcher => {
+  const inner = fakeLauncher();
+  return async (call) => ({ ...(await inner.launcher(call)), ...outcome, ...(act(call.cwd), {}) });
+};
+const only = (dir: string, suffix = '') => {
+  const name = readdirSync(dir).find((file) => file.endsWith(suffix));
+  return join(dir, name ?? '');
+};
+
+it('fails a session that rewrites the run records of the spec checkout', async () => {
+  fx.approve();
+  const launcher = tamper((cwd) =>
+    writeFileSync(only(join(cwd, '.factory/runs', spec), '.settings.json'), '{}\n'),
+  );
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('changes outside the packet writes');
+  expect(result.stderr).toContain('.factory/runs/SPEC-009/');
+  expect(states().at(-1)).toBe('implementing');
+});
+
+it('fails a session that edits its packet or another result', async () => {
+  fx.approve();
+  const launcher = tamper((cwd) => {
+    const file = only(join(cwd, '.factory/packets', spec), '.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('implementer', 'validator'));
+    writeFileSync(join(cwd, '.factory/results', spec, 'other.json'), '{}\n');
+  });
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('.factory/packets/SPEC-009/');
+  expect(result.stderr).toContain('.factory/results/SPEC-009/other.json');
+});
+
+it.each([
+  ['a non-zero exit', { exitCode: 1 }],
+  ['a timeout', { exitCode: null, timedOut: true }],
+])('restores the ledger bytes after a ledger append and %s', async (_name, outcome) => {
+  fx.approve();
+  const file = join(fx.tree, 'docs/ledger', `${spec}.jsonl`);
+  let original = '';
+  const launcher = tamper((cwd) => {
+    original = readFileSync(file, 'utf8');
+    writeFileSync(join(cwd, 'docs/ledger', `${spec}.jsonl`), `${original}{}\n`);
+  }, outcome);
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(`docs/ledger/${spec}.jsonl`);
+  expect(readFileSync(file, 'utf8')).toBe(original);
+  expect(verifyHistory(fx.tree, spec).events).toHaveLength(3);
+});
+
+it('refuses to submit a saved result from a dirty spec checkout', async () => {
+  fx.approve();
+  const inner = fakeLauncher();
+  const crashing: Launcher = async (call) => {
+    await inner.launcher(call);
+    writeFileSync(join(call.cwd, 'stray.txt'), 'x\n');
+    throw new Error('interrupted');
+  };
+  await drive([], { launcher: crashing });
+  const { calls, launcher } = fakeLauncher();
+  const result = await drive([], { launcher });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('uncommitted or untracked');
+  expect(calls).toHaveLength(0);
   expect(states().at(-1)).toBe('implementing');
 });
