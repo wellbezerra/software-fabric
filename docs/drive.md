@@ -130,6 +130,32 @@ interface DeliveryTransport {
 }
 ```
 
+```ts
+interface GitHubConfig { owner: string; repo: string; appId: number } // from factory.yaml `github`
+interface PullRequest {
+  number: number; headRepository: string; baseRepository: string; // "owner/repo"
+  headRef: string; baseRef: string; headSha: string;
+  body: string | null; state: 'open' | 'closed'; merged: boolean; mergeSha: string | null;
+}
+interface RequiredCheck { name: string; headSha: string; trusted: boolean; conclusion: string | null }
+```
+
+Rules a fake must satisfy (`src/github/policy.ts`):
+
+- `publish`: `findPullRequests` returns at most one open PR; the PR from `findPullRequests`, `pullRequest` or
+  `createPullRequest` has `headRepository` and `baseRepository` equal to `owner/repo` (case-insensitive),
+  `baseRef` `develop`, `headRef` the spec branch `spec/NNN-slug`, `headSha` the checkout HEAD, a `body` line
+  `Closes #<issue>`, `state` `open` and `merged` false. `branchHead` returns the HEAD sha (else `push` is
+  called and `branchHead` must then return it).
+- `merge`: `pullRequest(n)` obeys the same rules for the reviewed PR number `n`. While not merged,
+  `findPullRequests` returns exactly that PR, and `requiredChecks` returns exactly one check named `gate`
+  and one named `commits`, each `trusted`, with `headSha` the HEAD and `conclusion` `success`. After
+  `merge`, `pullRequest` returns `state` `closed`, `merged` true and a 40-hex `mergeSha`, and
+  `verifyMerge` returns true.
+- `verifyIdentity` must resolve; `postMergeGate` and `push` may do nothing.
+- The origin remote of the checkout must be `https://github.com/<owner>/<repo>`, and `factory.yaml` needs
+  `github.owner`, `github.repo` and `github.appId`.
+
 A launcher writes the role's `result.v1` JSON at `<cwd>/<packet result_path>` (`.factory/results/<id>/<tip>.json`)
 and returns `stdout` with a Claude Code result document (`{"type":"result","is_error":false,...}`) for `claude`,
 or Codex JSONL with a `turn.completed` event for `codex`.
