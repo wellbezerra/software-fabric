@@ -516,3 +516,19 @@ it.each([
   expect(again.calls).toHaveLength(0);
   expect(states().at(-1)).toBe('implementing');
 });
+
+it.each([
+  ['a timeout', { exitCode: null, timedOut: true }],
+  ['a non-zero exit', { exitCode: 1 }],
+])('resumes a saved result after %s without violations', async (_name, outcome) => {
+  fx.approve();
+  const inner = fakeLauncher();
+  const launcher: Launcher = async (call) => ({ ...(await inner.launcher(call)), ...outcome });
+  const first = await drive([], { launcher });
+  expect(first.exitCode).toBe(1);
+  const again = fakeLauncher();
+  const result = await drive([], { launcher: again.launcher, transport: fakeTransport(head) });
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.lines[0]).toMatchObject({ step: 'implementer', resumed: true });
+  expect(again.calls.map((call) => call.role)).toEqual(['validator', 'pr-reviewer']);
+});

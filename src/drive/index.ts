@@ -82,12 +82,13 @@ function refuseTamperedResume(root: string, id: string, tip: string, role: strin
     refuse('the latest run record is unreadable');
     return;
   }
+  const ledgerTouched =
+    typeof record.failure === 'string' && record.failure.includes('the session changed the ledger');
   if (
-    record.outcome !== 'ok' ||
-    record.failure !== null ||
+    ledgerTouched ||
     (Array.isArray(record.write_violations) && record.write_violations.length > 0)
   )
-    refuse(`the latest run record ${latest} shows a failure or write violations`);
+    refuse(`the latest run record ${latest} shows write violations or a ledger change`);
 }
 
 /**

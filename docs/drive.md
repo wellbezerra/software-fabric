@@ -71,8 +71,9 @@ role and model of the packet and was written at the checkout `HEAD`. If it exist
 without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
 so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
 checkout has uncommitted, untracked or ignored changes outside `.factory/` and the ledger, or when the latest
-run record for the current tip and role shows a failure or write violations. With no run record for the tip
-(an interrupted session), the checkout check alone applies.
+run record for the current tip and role shows tampering (write violations, `.factory` file changes or a
+ledger change). A timeout, non-zero exit or spawn error without violations, like an interrupted session with no
+record, may resume; the checkout check still applies.
 
 Code: `driveCommand(root, schemas, args, { launcher, transport, ... })` in `src/drive/`. Launchers, the
 GitHub transport, the step limit and Project sync are injectable for offline tests.
