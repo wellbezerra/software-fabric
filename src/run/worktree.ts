@@ -1,11 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
 import { LedgerError } from '../ledger/index.ts';
 import { exists } from '../workflow/repository.ts';
 
 function git(cwd: string, args: string[]) {
   return spawnSync('git', ['--no-replace-objects', ...args], { cwd, encoding: 'utf8' });
+}
+
+/** True when `root` is the spec checkout `.factory/worktrees/<id>` made by `factory drive`. */
+export function isSpecWorktree(root: string, id: string): boolean {
+  const parts = resolve(root).split(sep);
+  return parts.at(-1) === id && parts.at(-2) === 'worktrees' && parts.at(-3) === '.factory';
 }
 
 /**
@@ -89,4 +96,81 @@ export function changedSince(
   for (const [name, print] of ignoredNow) if (ignoredBefore.get(name) !== print) names.push(name);
   for (const name of ignoredBefore.keys()) if (!ignoredNow.has(name)) names.push(name);
   return [...new Set(names)].sort();
+}
+
+/** Size and sha256 of every file under `<root>/.factory`, keyed by path relative to `root`. */
+export function snapshotFactory(root: string): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  const walk = (dir: string) => {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(join(root, dir), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isSymbolicLink()) found.set(path, 'symlink');
+      else {
+        try {
+          const bytes = readFileSync(join(root, path));
+          found.set(path, `${bytes.length}:${createHash('sha256').update(bytes).digest('hex')}`);
+        } catch {
+          found.set(path, 'unreadable');
+        }
+      }
+    }
+  };
+  walk('.factory');
+  return found;
+}
+
+/** Paths added, changed or removed between two {@link snapshotFactory} snapshots, sorted. */
+export function changedFactory(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+): string[] {
+  const names = new Set<string>();
+  for (const [name, print] of after) if (before.get(name) !== print) names.add(name);
+  for (const name of before.keys()) if (!after.has(name)) names.add(name);
+  return [...names].sort();
+}
+
+/**
+ * Size and mtime of every entry under the target of a `node_modules` symlink in `root`, keyed
+ * `node_modules/<relative path>`, without following nested symlinks. Null when `node_modules` is
+ * absent or not a symlink. The walk is the factory's own check of writes through the link.
+ */
+export function snapshotLinked(root: string): ReadonlyMap<string, string> | null {
+  const link = join(root, 'node_modules');
+  let target: string;
+  try {
+    if (!lstatSync(link).isSymbolicLink()) return null;
+    target = realpathSync(link);
+  } catch {
+    return null;
+  }
+  const found = new Map<string, string>();
+  const walk = (dir: string, prefix: string) => {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      const key = `${prefix}/${entry.name}`;
+      try {
+        const stat = lstatSync(path);
+        found.set(key, `${stat.size}:${stat.mtimeMs}`);
+        if (entry.isDirectory()) walk(path, key);
+      } catch {
+        // Vanished while walking: it is absent now.
+      }
+    }
+  };
+  walk(target, 'node_modules');
+  return found;
 }

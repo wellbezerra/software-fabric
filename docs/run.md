@@ -7,7 +7,8 @@ digest, the current packet, the same role and a matching rail: `claude` for `--t
 ledger only to block on the cost ceiling.
 
 - Worktree: `.factory/worktrees/SPEC-NNN` at `base_sha`, created if absent, reused when its HEAD
-  descends from it; clean but unrelated moves to it, dirty refuses.
+  descends from it; clean but unrelated moves to it, dirty refuses. When the root already is that
+  directory (the spec checkout of `factory drive`, see `docs/drive.md`), it is the session directory; there `.factory/` (other than the result file) and the ledger are guarded, and a changed ledger is restored (a ledger the session created is removed) and fails the run, also when the launcher rejects. On any tampering the result file moves to `.factory/quarantine/<id>/` (see `docs/drive.md`).
 - Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
@@ -21,6 +22,9 @@ ledger only to block on the cost ceiling.
   (`otelHeadersHelper`) prints the bearer from `LANGWATCH_INGEST_KEY_FILE` (default
   `~/.config/langwatch/ingest-key`) only when the session endpoint equals the configured one,
   else `{}`. The key never appears in arguments, environment, records or output.
+- Process group: when the session ends (exit, error or timeout) the factory kills the whole process group
+  (SIGKILL, ignoring ESRCH) before any check, so a background child cannot write afterwards. A process that
+  escapes its group with `setsid` is a residual risk, mitigated by the tool sandbox.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`) with times, `exit_status`, `outcome`, `failure`,
   `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`, `skill`,

@@ -14,10 +14,19 @@ export function createLauncher(prefix: string[] = []): Launcher {
       let stderr = '';
       let timedOut = false;
       let settled = false;
+      // A background child of the session must not outlive it: kill the whole group at every end.
+      const killGroup = () => {
+        try {
+          if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // ESRCH: nobody is left in the group.
+        }
+      };
       const finish = (outcome: LaunchOutcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        killGroup();
         resolve(outcome);
       };
       const child = spawn(spec.command, [...prefix, ...spec.args], {
@@ -28,11 +37,8 @@ export function createLauncher(prefix: string[] = []): Launcher {
       });
       const timer = setTimeout(() => {
         timedOut = true;
-        try {
-          if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          child.kill('SIGKILL');
-        }
+        killGroup();
+        child.kill('SIGKILL');
       }, spec.timeoutMs);
       child.stdout.on('data', (chunk: Buffer) => {
         if (stdout.length < LIMIT) stdout += chunk.toString('utf8');
@@ -49,6 +55,7 @@ export function createLauncher(prefix: string[] = []): Launcher {
           spawnError: error.code ?? error.message,
         }),
       );
+      child.on('exit', killGroup);
       child.on('close', (code) => finish({ exitCode: code, stdout, stderr, timedOut }));
     });
 }

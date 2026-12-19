@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -37,7 +45,16 @@ import type {
   TraceExporter,
   WorkRole,
 } from './types.ts';
-import { changedSince, headOf, prepareWorktree, snapshotIgnored } from './worktree.ts';
+import {
+  changedFactory,
+  changedSince,
+  headOf,
+  isSpecWorktree,
+  prepareWorktree,
+  snapshotFactory,
+  snapshotIgnored,
+  snapshotLinked,
+} from './worktree.ts';
 
 export { buildCodexArgs, parseCodexStream } from './codex.ts';
 export { buildTraceRequest, defaultExporter } from './export.ts';
@@ -206,7 +223,12 @@ export async function runCommand(
   const before = budgetReport(root, schemas, id, state.events);
   if (exhausted(before)) throw new LedgerError(exhaustedMessage(before));
 
+  // Inside the spec checkout of `factory drive` the root is the session directory.
+  const inRoot = isSpecWorktree(root, id);
+  const ledgerFile = join(root, 'docs/ledger', `${id}.jsonl`);
+  const ledgerBefore = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
   const worktree = (() => {
+    if (inRoot) return root;
     try {
       return prepareWorktree(root, id, packet.base_sha);
     } catch (error) {
@@ -266,8 +288,39 @@ export async function runCommand(
     };
   }
 
-  const outcome: LaunchOutcome = await launcher(spec);
+  const factoryBefore = inRoot ? snapshotFactory(root) : null;
+  const linkedBefore = inRoot ? snapshotLinked(root) : null;
+  let launchError: unknown;
+  let outcome: LaunchOutcome = { exitCode: null, stdout: '', stderr: '', timedOut: false };
+  try {
+    outcome = await launcher(spec);
+  } catch (error) {
+    launchError = error;
+  }
   const endedAt = now();
+
+  // In the spec checkout the session shares the factory files: put the ledger back and flag any
+  // change to `.factory/` other than the result file, whatever the way the session ended.
+  let ledgerChanged = false;
+  if (inRoot) {
+    const ledgerNow = exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+    ledgerChanged =
+      ledgerNow === null || ledgerBefore === null
+        ? ledgerNow !== ledgerBefore
+        : !ledgerNow.equals(ledgerBefore);
+    if (ledgerChanged) {
+      if (ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
+      else rmSync(ledgerFile, { force: true });
+    }
+  }
+  const factoryViolations =
+    factoryBefore === null
+      ? []
+      : changedFactory(factoryBefore, snapshotFactory(root)).filter(
+          (path) => path !== packet.result_path,
+        );
+  const linkedViolations =
+    linkedBefore === null ? [] : changedFactory(linkedBefore, snapshotLinked(root) ?? new Map());
 
   let violations: string[] = [];
   let listingFailed = false;
@@ -278,9 +331,21 @@ export async function runCommand(
         : changedSince(worktree, headBefore, ignoredBefore);
     if (changed === null) listingFailed = true;
     else
-      violations = changed.filter((path) => !packet.writes.some((glob) => matchesGlob(path, glob)));
+      violations = changed.filter(
+        (path) =>
+          !(inRoot && (path.startsWith('.factory/') || path === `docs/ledger/${id}.jsonl`)) &&
+          !packet.writes.some((glob) => matchesGlob(path, glob)),
+      );
   }
+  violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
   const result = resultState(schemas, resultFile);
+  // Tampering evidence: the result never stays resumable. It moves to `.factory/quarantine`.
+  if ((violations.length > 0 || ledgerChanged) && existsSync(resultFile)) {
+    const quarantine = join(root, '.factory/quarantine', id);
+    mkdirSync(quarantine, { recursive: true });
+    renameSync(resultFile, join(quarantine, `${base}.json`));
+  }
+  if (launchError !== undefined) throw launchError;
   const doc = codex ? undefined : claudeDocument(outcome.stdout);
   const usage = (doc?.usage ?? {}) as Record<string, unknown>;
   const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
@@ -288,7 +353,9 @@ export async function runCommand(
   const outputTokens = stream ? stream.outputTokens : count(usage.output_tokens);
   const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
   let failure: string | null = null;
-  if (outcome.spawnError)
+  if (ledgerChanged)
+    failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerBefore === null ? 'the file it created was removed' : 'the original bytes were restored'}`;
+  else if (outcome.spawnError)
     failure =
       outcome.spawnError === 'ENOENT'
         ? `${tool} binary not found`
