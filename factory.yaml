@@ -1,1 +1,5 @@
-armed: false
+armed: true
+github:
+  owner: wellbezerra
+  repo: software-fabric
+  appId: 6302665
