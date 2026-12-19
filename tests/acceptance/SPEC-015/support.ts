@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,6 +105,7 @@ export async function fixture(factoryYaml = 'armed: true\n'): Promise<Fixture> {
   for (const name of (await readdir(join(repo, 'schemas'))).filter((n) => n.endsWith('.json'))) {
     await writeFile(join(dir, 'schemas', name), await readFile(join(repo, 'schemas', name)));
   }
+  await cp(join(repo, 'skills'), join(dir, 'skills'), { recursive: true });
   await writeFile(join(dir, 'factory.yaml'), factoryYaml);
   await writeFile(join(dir, '.gitignore'), '.factory/\ndocs/ledger/\n');
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
