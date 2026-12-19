@@ -44,7 +44,9 @@ function savedResult(root: string, schemas: SchemaSet, id: string): Packet | nul
     head: head(root),
   });
   if (problem !== null)
-    throw new LedgerError(`${packet.result_path} is not usable for ${id}: ${problem}`);
+    throw new LedgerError(
+      `${packet.result_path} is not usable for ${id}: ${problem}; it was not submitted; remove it and rerun drive to start a new session`,
+    );
   return packet;
 }
 

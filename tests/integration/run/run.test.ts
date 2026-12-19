@@ -406,3 +406,17 @@ it('includes the schema errors when the result is not result.v1', async () => {
   expect(out.diagnostic).toContain('required');
   expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
 });
+
+it('quarantines an invalid result when the launcher throws', async () => {
+  const packet = approveAndNext();
+  const launcher: Launcher = async () => {
+    mkdirSync(join(cwd, packet.result_path, '..'), { recursive: true });
+    writeFileSync(join(cwd, packet.result_path), '{"schema":"result.v1"}');
+    throw new Error('launcher crashed');
+  };
+  await expect(runCommand(cwd, schemas, args(), { launcher, env: env() })).rejects.toThrow(
+    /launcher crashed.*does not validate/,
+  );
+  expect(existsSync(join(cwd, packet.result_path))).toBe(false);
+  expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
+});

@@ -411,22 +411,25 @@ export async function runCommand(
     }
     violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
     const result = resultState(schemas, resultFile);
-    const problem =
-      outcome.spawnError || launchError !== undefined || !result.exists
-        ? null
-        : resultProblem(schemas, resultFile, {
-            spec: id,
-            role,
-            model: packet.model,
-            head: headOf(worktree) ?? '',
-          });
+    const problem = !result.exists
+      ? null
+      : resultProblem(schemas, resultFile, {
+          spec: id,
+          role,
+          model: packet.model,
+          head: headOf(worktree) ?? '',
+        });
     // Tampering or an invalid result: it never stays resumable. It moves to `.factory/quarantine`.
     if ((violations.length > 0 || ledgerChanged || problem !== null) && existsSync(resultFile)) {
       const quarantine = join(root, '.factory/quarantine', id);
       mkdirSync(quarantine, { recursive: true });
       renameSync(resultFile, join(quarantine, `${base}.json`));
     }
-    if (launchError !== undefined) throw launchError;
+    if (launchError !== undefined) {
+      if (problem !== null && launchError instanceof Error)
+        launchError.message = `${launchError.message}; ${problem}; the result was quarantined`;
+      throw launchError;
+    }
     const doc = codex ? undefined : claudeDocument(outcome.stdout);
     const usage = (doc?.usage ?? {}) as Record<string, unknown>;
     const stream = codex ? parseCodexStream(outcome.stdout) : undefined;
