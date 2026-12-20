@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { recoverTransition, transition, verifyHistory } from '../../../src/ledger/index.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -85,7 +86,7 @@ const validated = { verdict: 'VALIDATED', criteria: criteria('pass') };
 const rejected = { verdict: 'REJECTED', criteria: criteria('fail') };
 
 /** Approves the spec and delivers the implementation, so it waits in validating. */
-function validating() {
+function buildValidating() {
   transition(cwd, { spec, issue, prev: null, to: 'draft' });
   transition(cwd, {
     spec,
@@ -99,8 +100,8 @@ function validating() {
 }
 
 /** Blocks the first validation round, optionally classified. */
-function blockedByValidation(failure?: 'test' | 'implementation') {
-  validating();
+function buildBlocked(failure?: 'test' | 'implementation') {
+  buildValidating();
   writeResult(next(), rejected);
   const blocked = factory('submit', spec, ...(failure ? ['--failure', failure] : []));
   expect(blocked.status, blocked.stderr).toBe(1);
@@ -114,7 +115,7 @@ function acceptanceCommit(name: string) {
   return commit(dir);
 }
 
-beforeEach(() => {
+function setupRepo() {
   cwd = mkdtempSync(join(tmpdir(), 'factory-recover-'));
   mkdirSync(join(cwd, 'docs/specs'), { recursive: true });
   for (const file of [
@@ -133,22 +134,76 @@ beforeEach(() => {
   );
   git('init', '-q', '-b', 'fixture');
   commit('.');
+}
+
+function buildImplementingBlocked() {
+  transition(cwd, { spec, issue, prev: null, to: 'draft' });
+  transition(cwd, {
+    spec,
+    issue,
+    prev: verifyHistory(cwd, spec).tip,
+    to: 'approved',
+    internal: true,
+  });
+  writeResult(next(), { status: 'BLOCKED', files: [], gates: [], deviations: [], notes: 'stuck' });
+  expect(factory('submit', spec).status).toBe(1);
+}
+
+// The walks to each state take many CLI spawns, so each is built once and copied per case.
+const templates = new Map<string, string>();
+
+beforeAll(() => {
+  const builds: [string, () => void][] = [
+    ['validating', buildValidating],
+    ['blocked', () => buildBlocked()],
+    ['blocked-test', () => buildBlocked('test')],
+    ['blocked-implementation', () => buildBlocked('implementation')],
+    ['blocked-implementing', buildImplementingBlocked],
+  ];
+  for (const [key, build] of builds) {
+    setupRepo();
+    build();
+    templates.set(key, cwd);
+  }
+}, 120_000);
+
+afterAll(() => {
+  for (const path of templates.values()) rmSync(path, { recursive: true, force: true });
 });
+
+function fromTemplate(key: string) {
+  const source = templates.get(key);
+  if (!source) throw new Error(`missing template ${key}`);
+  rmSync(cwd, { recursive: true, force: true });
+  cpSync(source, cwd, { recursive: true });
+}
+
+const validating = () => fromTemplate('validating');
+const blockedByValidation = (failure?: 'test' | 'implementation') =>
+  fromTemplate(failure ? `blocked-${failure}` : 'blocked');
+
+beforeEach(setupRepo);
 
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 it('AC1 recovers a rejected validation with a fresh validator in one write', () => {
   blockedByValidation();
-  const blocked = events().at(-1);
   const packet = next('--recover', 'test', '--rail', 'openai');
   expect(packet).toMatchObject({ role: 'validator', recover: 'test', writes: [`${dir}/**`] });
   expect(next('--recover', 'test', '--rail', 'openai')).toEqual(packet);
   expect(factory('next', spec).status).toBe(1);
+});
+
+it('AC1 submits a recovered validation in one write', () => {
+  blockedByValidation();
+  const blocked = events().at(-1);
+  const packet = next('--recover', 'test', '--rail', 'openai');
   const sha = acceptanceCommit('fixed.ts');
   writeResult(packet, validated);
   const done = factory('submit', spec);
   expect(done.status, done.stderr).toBe(0);
-  expect(done.stderr.match(/full-marker/g)).toHaveLength(2);
+  // Count the gate's own output lines, not npm's script banner, so -s and non-silent runs agree.
+  expect(done.stderr.split('\n').filter((line) => line.trim() === 'full-marker')).toHaveLength(1);
   const [recovery, outcome] = events().slice(-2);
   expect(recovery).toMatchObject({
     from: 'blocked',
@@ -183,6 +238,14 @@ it('AC1 records a rejected recovered validation as blocked again', () => {
       .map((event) => event.to),
   ).toEqual(['validating', 'blocked']);
   expect(events().at(-1)).toMatchObject({ failure: 'test', round: 2 });
+});
+
+it('AC1 refuses a second recovery on either rail after a rejected recovery', () => {
+  blockedByValidation('test');
+  const packet = next('--recover', 'test', '--rail', 'openai');
+  acceptanceCommit('fixed.ts');
+  writeResult(packet, rejected);
+  expect(factory('submit', spec, '--failure', 'test').status).toBe(1);
   // Every earlier validator is excluded from a second recovery, on either rail.
   for (const rail of ['claude', 'openai']) {
     const before = ledger();
@@ -193,19 +256,10 @@ it('AC1 records a rejected recovered validation as blocked again', () => {
   }
 });
 
-it('AC2 recovers a block from implementing and a block classified implementation', () => {
-  transition(cwd, { spec, issue, prev: null, to: 'draft' });
-  transition(cwd, {
-    spec,
-    issue,
-    prev: verifyHistory(cwd, spec).tip,
-    to: 'approved',
-    internal: true,
-  });
-  writeResult(next(), { status: 'BLOCKED', files: [], gates: [], deviations: [], notes: 'stuck' });
-  expect(factory('submit', spec).status).toBe(1);
+it('AC2 recovers a block from implementing', () => {
+  fromTemplate('blocked-implementing');
   expect(factory('next', spec, '--recover', 'test').status).toBe(1);
-  let packet = next('--recover', 'implementation');
+  const packet = next('--recover', 'implementation');
   expect(packet).toMatchObject({ role: 'implementer', recover: 'implementation' });
   expect(packet.writes).toContain('src/workflow/**');
   writeResult(packet, ready);
@@ -220,11 +274,12 @@ it('AC2 recovers a block from implementing and a block classified implementation
     ['blocked', 'implementing', undefined],
     ['implementing', 'validating', 'gate:fast'],
   ]);
+});
 
-  writeResult(next(), rejected);
-  expect(factory('submit', spec, '--failure', 'implementation').status).toBe(1);
+it('AC2 recovers a block classified implementation', () => {
+  blockedByValidation('implementation');
   expect(factory('next', spec, '--recover', 'test').status).toBe(1);
-  packet = next('--recover', 'implementation');
+  const packet = next('--recover', 'implementation');
   writeFileSync(join(cwd, 'README.md'), 'fix\n');
   commit('README.md');
   writeResult(packet, ready);
@@ -262,16 +317,7 @@ it('AC3 refuses wrong classes, budget blocks and other states without a write', 
 });
 
 it('AC3 refuses a budget block and a block from implementing for test recovery', () => {
-  transition(cwd, { spec, issue, prev: null, to: 'draft' });
-  transition(cwd, {
-    spec,
-    issue,
-    prev: verifyHistory(cwd, spec).tip,
-    to: 'approved',
-    internal: true,
-  });
-  writeResult(next(), { status: 'BLOCKED', files: [], gates: [], deviations: [], notes: 'stuck' });
-  factory('submit', spec);
+  fromTemplate('blocked-implementing');
   let before = ledger();
   const test = factory('next', spec, '--recover', 'test');
   expect(test.status).toBe(1);
