@@ -134,7 +134,11 @@ test('stops when the branch moves during a pull request retry', async () => {
 
 test('checks the remote branch again after the pull request catches up', async () => {
   const transport = existingDelivery();
+  // Remote branch reads, in order: before the push, right after the push,
+  // while the pull request is still stale, and the final re-check after it catches up.
   transport.branchHead
+    .mockReset()
+    .mockResolvedValueOnce(previousSha)
     .mockResolvedValueOnce(target.sha)
     .mockResolvedValueOnce(target.sha)
     .mockResolvedValue(otherSha);
