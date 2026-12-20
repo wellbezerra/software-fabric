@@ -107,14 +107,34 @@ export async function publishSpec(
 ): Promise<PullRequest> {
   await authorize(input, transport);
   const existing = await openPullRequest(input, transport);
-  if ((await transport.branchHead(input.branch)) !== input.sha) {
+  const previous = await transport.branchHead(input.branch);
+  if (previous !== input.sha) {
     await transport.push(input.branch, input.sha);
     if ((await transport.branchHead(input.branch)) !== input.sha)
       throw new Error('Published branch head could not be verified');
   }
-  const pr = existing
+  let pr = existing
     ? await transport.pullRequest(existing.number)
     : await transport.createPullRequest(input.branch, `Closes #${input.issue}`);
+  if (existing) {
+    // The branch can advance before GitHub refreshes its pull request view.
+    // Only the exact pre-push SHA shared by both views is eligible for a reread.
+    const staleHead =
+      previous && isSha(previous) && previous !== input.sha && existing.headSha === previous
+        ? previous
+        : null;
+    for (const delay of [250, 500, 1000]) {
+      if (!staleHead || pr.headSha !== staleHead) break;
+      match(input, pr, false);
+      if (pr.number !== existing.number || pr.state !== 'open' || pr.merged)
+        throw new Error('Published pull request changed during verification');
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if ((await transport.branchHead(input.branch)) !== input.sha)
+        throw new Error('Published branch head changed during verification');
+      pr = await transport.pullRequest(existing.number);
+    }
+    if (pr.number !== existing.number) throw new Error('Published pull request number changed');
+  }
   match(input, pr, true);
   if (pr.state !== 'open' || pr.merged) throw new Error('Published pull request is no longer open');
   return pr;
