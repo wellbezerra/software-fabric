@@ -123,8 +123,8 @@ The model of every role comes from `models.yaml`, per rail.
 - A bug found in a spec's scope is a sub-issue of that spec's issue.
 - Never hide a bug, lower its severity, close it for convenience or defer it without a written
   record, to clear the queue or unblock a delivery.
-- When a defect shows a pattern that code can detect, open an issue labeled `lint` that promotes it
-  to an automated lint or check. The origin bug stays recorded and follows its own fix.
+- When a defect pattern recurs and an automated lint or check is technically feasible, open an
+  issue labeled `lint` that promotes it. The origin bug stays recorded and follows its own fix.
 - A release is finalized only when no issue labeled `bug` is open, unless the owner approved an
   exception in writing outside the agent, naming each excepted bug. An agent never writes or
   infers that exception.
