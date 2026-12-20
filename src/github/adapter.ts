@@ -104,13 +104,13 @@ export class GitHubDelivery implements DeliveryTransport {
     return prs.map(normalize);
   }
 
-  async createPullRequest(branch: string, body: string) {
+  async createPullRequest(branch: string, body: string, title: string) {
     if (!isBranch(branch)) throw new Error('Invalid spec ref for publication');
     return normalize(
       await this.#client.request<RemotePullRequest>('POST', '/pulls', {
         head: branch,
         base: 'develop',
-        title: branch.slice(5),
+        title,
         body,
       }),
     );
@@ -231,7 +231,7 @@ export class GitHubDelivery implements DeliveryTransport {
       `/pulls/${number}/merge`,
       {
         sha,
-        merge_method: 'squash',
+        merge_method: 'merge',
       },
     );
     if (result.merged !== true) throw new Error('GitHub did not confirm the protected merge');

@@ -36,7 +36,7 @@ export interface DeliveryTransport {
   branchHead(branch: string): Promise<string | null>;
   push(branch: string, sha: string): Promise<void>;
   findPullRequests(branch: string): Promise<PullRequest[]>;
-  createPullRequest(branch: string, body: string): Promise<PullRequest>;
+  createPullRequest(branch: string, body: string, title: string): Promise<PullRequest>;
   pullRequest(number: number): Promise<PullRequest>;
   requiredChecks(pr: PullRequest): Promise<RequiredCheck[]>;
   postMergeGate(sha: string): Promise<void>;
@@ -102,7 +102,7 @@ async function openPullRequest(input: DeliveryTarget, transport: DeliveryTranspo
 }
 
 export async function publishSpec(
-  input: DeliveryTarget,
+  input: DeliveryTarget & { title?: string },
   transport: DeliveryTransport,
 ): Promise<PullRequest> {
   await authorize(input, transport);
@@ -114,7 +114,11 @@ export async function publishSpec(
   }
   const pr = existing
     ? await transport.pullRequest(existing.number)
-    : await transport.createPullRequest(input.branch, `Closes #${input.issue}`);
+    : await transport.createPullRequest(
+        input.branch,
+        `Closes #${input.issue}`,
+        input.title ?? `SPEC-${input.branch.slice(5, 8)}`,
+      );
   match(input, pr, true);
   if (pr.state !== 'open' || pr.merged) throw new Error('Published pull request is no longer open');
   return pr;

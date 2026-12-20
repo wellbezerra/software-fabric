@@ -79,7 +79,7 @@ export async function deliveryCommand(
     if (last.to !== 'reviewing' && last.to !== 'awaiting_merge') {
       throw new LedgerError('Publication requires a spec ready for PR review or merge');
     }
-    const pr = await publishSpec(target, adapter);
+    const pr = await publishSpec({ ...target, title: `${id}: ${spec.title}` }, adapter);
     return { data: { spec: id, pr: pr.number, sha }, exitCode: 0 };
   }
   const approved = last.to === 'merged' ? events.at(-2) : last;

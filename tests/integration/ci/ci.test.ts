@@ -1,5 +1,8 @@
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { commit, git, run, tempRepo } from './helpers.ts';
+import { commit, git, ROOT, run, tempRepo } from './helpers.ts';
 
 const SUPPRESSION = `// ${'biome' + '-ignore'} lint/x: no\nexport const a = 1;\n`;
 
@@ -110,5 +113,56 @@ describe('check-pr-commits protected suite', () => {
     expect(
       run(dir, 'scripts/ci/check-pr-commits.ts', '--base', base, '--head', base, '--target').code,
     ).toBe(2);
+  });
+});
+
+describe('check-pr-commits exception list', () => {
+  /** A copy of the script next to its own exception file, sharing the real src. */
+  function scriptWith(exceptions: string): string {
+    const tool = mkdtempSync(join(tmpdir(), 'sf-exc-'));
+    mkdirSync(join(tool, 'scripts', 'ci'), { recursive: true });
+    cpSync(
+      join(ROOT, 'scripts/ci/check-pr-commits.ts'),
+      join(tool, 'scripts/ci/check-pr-commits.ts'),
+    );
+    writeFileSync(join(tool, 'scripts/ci/commit-exceptions.json'), exceptions);
+    symlinkSync(join(ROOT, 'src'), join(tool, 'src'));
+    return join(tool, 'scripts/ci/check-pr-commits.ts');
+  }
+  const spawn = (script: string, cwd: string, base: string, head: string) =>
+    run(cwd, relative(ROOT, script), '--base', base, '--head', head);
+
+  it('skips only the listed sha and prints the skip', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    const bad = commit(dir, '034-factory-version (#122)');
+    const other = commit(dir, 'not conventional either');
+    const list = JSON.stringify([{ sha: bad, reason: 'old squash', issue: 124 }]);
+    const script = scriptWith(list);
+    const r = spawn(script, dir, base, 'HEAD');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`skipped ${bad}: old squash (#124)`);
+    expect(r.err).toContain(other.slice(0, 7));
+    expect(r.err).not.toContain(`${bad.slice(0, 7)} `);
+  });
+
+  it('exits 0 when every bad commit is listed', () => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    const bad = commit(dir, 'bad subject');
+    const script = scriptWith(JSON.stringify([{ sha: bad, reason: 'r', issue: 1 }]));
+    expect(spawn(script, dir, base, 'HEAD').code).toBe(0);
+  });
+
+  it.each([
+    ['not json'],
+    ['{}'],
+    [JSON.stringify([{ sha: 'abc', reason: 'r', issue: 1 }])],
+    [JSON.stringify([{ sha: 'a'.repeat(40), reason: '', issue: 1 }])],
+    [JSON.stringify([{ sha: 'a'.repeat(40), reason: 'r', issue: 1.5 }])],
+  ])('exits 2 on a malformed list %s', (text) => {
+    const dir = tempRepo();
+    const base = commit(dir, 'chore: base');
+    expect(spawn(scriptWith(text), dir, base, 'HEAD').code).toBe(2);
   });
 });
