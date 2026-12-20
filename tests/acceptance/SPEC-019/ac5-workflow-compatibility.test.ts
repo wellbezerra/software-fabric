@@ -1,63 +1,137 @@
-import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
-  approve,
-  CHECKPOINT,
-  DRAFT,
+  approvedFixture,
+  cleanup,
+  drive,
   type Fixture,
-  factory,
+  fakeLaunchers,
   git,
-  LEDGER,
-  makeFixture,
-  newSpec,
-} from './support.ts';
+  recordingTransport,
+  repo,
+  SPEC,
+  worktreeOf,
+} from '../SPEC-018/support.ts';
+import {
+  commitFiles,
+  nextPacket,
+  type Packet,
+  readyBody,
+  submit,
+  writeResult,
+} from '../SPEC-029/support.ts';
+import { CHECKPOINT, expectCurrentCheckpoint, ledgerText } from './support.ts';
 
-function preCommit(fx: Fixture) {
-  const out = spawnSync(process.execPath, ['scripts/hooks/pre-commit.ts'], {
-    cwd: fx.root,
-    encoding: 'utf8',
-    env: { ...process.env, FACTORY_OWNER_PUBLIC_KEY: fx.publicKeyPath },
+/** Runs the repository's pre-commit hook in the fixture checkout. */
+function preCommit(fx: Fixture): Promise<{ code: number; output: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(repo, 'scripts/hooks/pre-commit.ts')], {
+      cwd: fx.dir,
+      env: fx.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk;
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk;
+    });
+    child.once('error', reject);
+    child.once('close', (code) => resolve({ code: code ?? -1, output }));
   });
-  return { status: out.status, output: `${out.stdout}${out.stderr}` };
 }
 
-describe('AC5: workflow compatibility', () => {
-  let fx: Fixture;
+async function forgedCheckpoint(root: string): Promise<string> {
+  const generated = JSON.parse(await readFile(join(root, CHECKPOINT), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  return `${JSON.stringify({ ...generated, state: 'merged' })}\n`;
+}
 
-  beforeEach(() => {
-    fx = makeFixture(true);
-    expect(newSpec(fx).status).toBe(0);
-    expect(approve(fx).status).toBe(0);
-  });
+describe('SPEC-019 AC5: workflow compatibility', () => {
+  afterEach(cleanup);
 
-  afterEach(() => {
-    fx.cleanup();
-  });
+  it('AC5: drive and its gates progress to merged with generated checkpoints in the spec checkout', async () => {
+    const fx = await approvedFixture();
+    await expectCurrentCheckpoint(fx.dir);
+    const { launcher } = fakeLaunchers(fx);
+    const result = await drive(fx, [SPEC], { launcher, transport: recordingTransport() });
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.steps.at(-1)?.state_after).toBe('merged');
+    const projection = await expectCurrentCheckpoint(worktreeOf(fx));
+    expect(projection.state).toBe('merged');
+    const gates = (await ledgerText(worktreeOf(fx)))
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as { gate?: string; exit_code?: number })
+      .filter((event) => event.gate !== undefined);
+    expect(gates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ gate: 'gate:fast', exit_code: 0 }),
+        expect.objectContaining({ gate: 'gate:full', exit_code: 0 }),
+      ]),
+    );
+  }, 10_000);
 
-  it('lets the generated checkpoint for the active spec pass the pre-commit hook', () => {
-    git(fx.root, ['add', DRAFT, LEDGER, CHECKPOINT]);
-    const hook = preCommit(fx);
-    expect(hook.status, hook.output).toBe(0);
-  });
+  it('AC5: submit accepts the generated checkpoint but refuses an unrelated dirty file', async () => {
+    const fx = await approvedFixture();
+    const issued = await nextPacket(fx);
+    expect(issued.code, issued.stderr).toBe(0);
+    await writeResult(fx.dir, issued.packet as Packet, readyBody);
 
-  it('refuses an agent change to the checkpoint in the pre-commit hook', () => {
-    const generated = readFileSync(join(fx.root, CHECKPOINT), 'utf8');
-    const forged = JSON.parse(generated) as Record<string, unknown>;
-    forged.state = 'merged';
-    writeFileSync(join(fx.root, CHECKPOINT), `${JSON.stringify(forged)}\n`);
-    git(fx.root, ['add', CHECKPOINT]);
+    const placeholder = join(fx.dir, 'src/placeholder.txt');
+    const original = await readFile(placeholder, 'utf8');
+    await writeFile(placeholder, `${original}unrelated change\n`);
+    const ledger = await ledgerText(fx.dir);
+    const checkpoint = await readFile(join(fx.dir, CHECKPOINT));
+    const dirty = await submit(fx);
+    expect(dirty.code).not.toBe(0);
+    expect(dirty.stderr.length).toBeGreaterThan(0);
+    expect(await ledgerText(fx.dir)).toBe(ledger);
+    expect((await readFile(join(fx.dir, CHECKPOINT))).equals(checkpoint)).toBe(true);
 
-    const hook = preCommit(fx);
-    expect(hook.status).not.toBe(0);
-    expect(hook.output.trim().length).toBeGreaterThan(0);
-  });
+    await writeFile(placeholder, original);
+    const clean = await submit(fx);
+    expect(clean.code, clean.stderr).toBe(0);
+    expect((await expectCurrentCheckpoint(fx.dir)).state).toBe('validating');
+    const last = (await ledgerText(fx.dir)).trim().split('\n').at(-1) ?? '{}';
+    expect(JSON.parse(last)).toMatchObject({ to: 'validating', gate: 'gate:fast', exit_code: 0 });
+  }, 10_000);
 
-  it('leaves the verified factory state readable after a forged checkpoint is refused', () => {
-    writeFileSync(join(fx.root, CHECKPOINT), '{"schema":"checkpoint.v1","state":"merged"}\n');
-    const status = factory(fx, ['status', 'SPEC-019']);
-    expect(status.status, status.stderr).toBe(0);
-    expect(JSON.parse(status.stdout).state).toBe('approved');
-  });
+  it('AC5: submit refuses a delivery whose commit changes the checkpoint', async () => {
+    const fx = await approvedFixture();
+    const issued = await nextPacket(fx);
+    expect(issued.code, issued.stderr).toBe(0);
+    await commitFiles(
+      fx.dir,
+      { [CHECKPOINT]: await forgedCheckpoint(fx.dir) },
+      'feat: agent rewrites the checkpoint',
+    );
+    await writeResult(fx.dir, issued.packet as Packet, readyBody);
+    const ledger = await ledgerText(fx.dir);
+    const out = await submit(fx);
+    expect(out.code).not.toBe(0);
+    expect(out.stderr.length).toBeGreaterThan(0);
+    expect(await ledgerText(fx.dir)).toBe(ledger);
+  }, 10_000);
+
+  it('AC5: the pre-commit hook accepts the generated checkpoint and refuses an agent change', async () => {
+    const fx = await approvedFixture();
+    await git(fx.dir, 'checkout', '-q', '-b', 'spec/018-factory-drive');
+    await expectCurrentCheckpoint(fx.dir);
+    await git(fx.dir, 'add', CHECKPOINT);
+    const generated = await preCommit(fx);
+    expect(generated.code, generated.output).toBe(0);
+
+    await writeFile(join(fx.dir, CHECKPOINT), await forgedCheckpoint(fx.dir));
+    await git(fx.dir, 'add', CHECKPOINT);
+    const forged = await preCommit(fx);
+    expect(forged.code).not.toBe(0);
+    expect(forged.output.trim().length).toBeGreaterThan(0);
+  }, 10_000);
 });

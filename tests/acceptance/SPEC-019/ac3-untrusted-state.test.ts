@@ -1,104 +1,87 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, type Fixture, fixture, SPEC } from '../SPEC-018/support.ts';
 import {
-  CANONICAL_FIELDS,
   CHECKPOINT,
-  type Fixture,
-  factory,
-  LEDGER,
-  makeFixture,
-  newSpec,
-  SPEC,
-  snapshot,
-  statusOf,
+  expectCurrentCheckpoint,
+  expectedLine,
+  ledgerText,
+  project,
+  raw,
+  tree,
+  tryApprove,
 } from './support.ts';
 
-describe('AC3: missing or untrusted state', () => {
-  let fx: Fixture;
-  let expected: Record<string, unknown>;
+const LEDGER = `docs/ledger/${SPEC}.jsonl`;
 
-  beforeEach(() => {
-    fx = makeFixture(true);
-    const created = newSpec(fx);
-    expect(created.status, created.stderr).toBe(0);
-    const status = statusOf(fx);
-    const lines = readFileSync(join(fx.root, LEDGER), 'utf8').trimEnd().split('\n');
-    const lastEvent = JSON.parse(lines.at(-1) ?? '{}') as { ts: string };
-    expected = {
+/** A fixture with a two-event history; returns the checkpoint bytes published at the draft. */
+async function history(): Promise<{ fx: Fixture; stale: Buffer }> {
+  const fx = await fixture();
+  const stale = await readFile(join(fx.dir, CHECKPOINT));
+  const approved = await tryApprove(fx);
+  expect(approved.code, approved.stderr).toBe(0);
+  await expectCurrentCheckpoint(fx.dir);
+  expect((await readFile(join(fx.dir, CHECKPOINT))).equals(stale)).toBe(false);
+  return { fx, stale };
+}
+
+describe('SPEC-019 AC3: missing or untrusted state', () => {
+  afterEach(cleanup);
+
+  it('AC3: missing, stale, malformed and forged checkpoints yield the canonical projection without writing', async () => {
+    const { fx, stale } = await history();
+    const expected = expectedLine(project(await ledgerText(fx.dir)));
+    const forged = {
       schema: 'checkpoint.v1',
       spec: SPEC,
-      issue: 25,
-      state: status.state,
-      tip: status.tip,
-      round: status.round,
-      ts: lastEvent.ts,
+      issue: 22,
+      state: 'merged',
+      tip: 'f'.repeat(64),
+      round: 3,
+      ts: '2026-12-20T00:00:00.000Z',
     };
-  });
+    const variants: [string, Buffer | null][] = [
+      ['missing', null],
+      ['stale', stale],
+      ['malformed', Buffer.from('{"schema":"checkpoint.v1","state":')],
+      ['forged', Buffer.from(`${JSON.stringify(forged)}\n`)],
+    ];
+    for (const [name, bytes] of variants) {
+      const path = join(fx.dir, CHECKPOINT);
+      if (bytes === null) await rm(path);
+      else await writeFile(path, bytes);
+      const before = await tree(fx.dir);
+      const out = await raw(fx.dir, fx.env, ['context', SPEC]);
+      expect(out.code, `${name}: ${out.stderr}`).toBe(0);
+      expect(out.stdout, name).toBe(expected);
+      expect(await tree(fx.dir), name).toEqual(before);
+    }
+  }, 10_000);
 
-  afterEach(() => {
-    fx.cleanup();
-  });
-
-  const fixtures: Array<{ name: string; prepare: () => void }> = [
-    {
-      name: 'missing',
-      prepare: () => {
-        rmSync(join(fx.root, CHECKPOINT), { force: true });
-      },
-    },
-    {
-      name: 'malformed',
-      prepare: () => {
-        writeFileSync(join(fx.root, CHECKPOINT), '{"schema":"checkpoint.v1",');
-      },
-    },
-    {
-      name: 'stale',
-      prepare: () => {
-        writeFileSync(
-          join(fx.root, CHECKPOINT),
-          `${JSON.stringify({ ...expected, state: 'draft', tip: '0'.repeat(64), ts: '2020-01-01T00:00:00.000Z' })}\n`,
-        );
-      },
-    },
-    {
-      name: 'forged',
-      prepare: () => {
-        writeFileSync(
-          join(fx.root, CHECKPOINT),
-          `${JSON.stringify({ ...expected, state: 'merged', round: 9 })}\n`,
-        );
-      },
-    },
-  ];
-
-  for (const sample of fixtures) {
-    it(`derives the canonical projection from valid history when the checkpoint is ${sample.name}`, () => {
-      sample.prepare();
-      const before = snapshot(fx.root);
-
-      const run = factory(fx, ['context', SPEC]);
-      expect(run.status, run.stderr).toBe(0);
-      expect(run.stderr).toBe('');
-      const parsed = JSON.parse(run.stdout) as Record<string, unknown>;
-      expect(Object.keys(parsed)).toEqual(CANONICAL_FIELDS);
-      expect(parsed).toEqual(expected);
-      // Read-only: the untrusted file is left exactly as it was, and nothing is created.
-      expect(snapshot(fx.root)).toEqual(before);
-    });
-  }
-
-  it('fails on corrupt history with empty stdout and a diagnostic, and emits no context', () => {
-    const ledgerPath = join(fx.root, LEDGER);
-    const ledger = readFileSync(ledgerPath, 'utf8');
-    writeFileSync(ledgerPath, ledger.replace('"draft"', '"drafx"'));
-    const before = snapshot(fx.root);
-
-    const run = factory(fx, ['context', SPEC]);
-    expect(run.status).toBe(1);
-    expect(run.stdout).toBe('');
-    expect(run.stderr.trim().length).toBeGreaterThan(0);
-    expect(snapshot(fx.root)).toEqual(before);
-  });
+  it('AC3: corrupt history fails without emitting context, even beside a valid checkpoint', async () => {
+    const { fx } = await history();
+    const original = await ledgerText(fx.dir);
+    const lines = original.split('\n').filter((line) => line !== '');
+    const first = JSON.parse(lines[0] ?? '') as Record<string, unknown>;
+    const corruptions: [string, string][] = [
+      // Changing the first event breaks the SHA-256 link of the second.
+      [
+        'broken-link',
+        `${[JSON.stringify({ ...first, ts: '2020-01-01T00:00:00.000Z' }), ...lines.slice(1)].join('\n')}\n`,
+      ],
+      ['truncated', `${original}{"schema":"ledger-event.v1","spec":`],
+    ];
+    for (const [name, text] of corruptions) {
+      await writeFile(join(fx.dir, LEDGER), text);
+      const before = await tree(fx.dir);
+      for (const args of [[], ['--fields', 'state']]) {
+        const out = await raw(fx.dir, fx.env, ['context', SPEC, ...args]);
+        expect(out.code, name).toBe(1);
+        expect(out.stdout, name).toBe('');
+        expect(out.stderr.trim().length, name).toBeGreaterThan(0);
+        expect(await tree(fx.dir), name).toEqual(before);
+      }
+    }
+  }, 10_000);
 });

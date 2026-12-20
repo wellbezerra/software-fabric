@@ -1,88 +1,126 @@
-import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  approve,
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { approvedFixture, cleanup, cli, fixture, SPEC } from '../SPEC-018/support.ts';
+import {
   CHECKPOINT,
-  type Fixture,
-  factory,
-  LEDGER,
-  makeFixture,
-  newSpec,
-  SPEC,
-  statusOf,
+  CHECKPOINT_DIR,
+  expectCurrentCheckpoint,
+  expectedLine,
+  ledgerText,
+  project,
+  raw,
+  tryApprove,
 } from './support.ts';
 
-describe('AC4: safe writes', () => {
-  let fx: Fixture;
+const outside: string[] = [];
 
-  beforeEach(() => {
-    fx = makeFixture(true);
-    const created = newSpec(fx);
-    expect(created.status, created.stderr).toBe(0);
+async function externalDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'spec019-outside-'));
+  outside.push(dir);
+  return dir;
+}
+
+async function bytesOf(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const name of await readdir(dir))
+    files[name] = (await readFile(join(dir, name))).toString('hex');
+  return files;
+}
+
+describe('SPEC-019 AC4: safe writes', () => {
+  afterEach(async () => {
+    await cleanup();
+    await Promise.all(outside.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  afterEach(() => {
-    if (existsSync(join(fx.root, 'docs/checkpoints'))) {
-      chmodSync(join(fx.root, 'docs/checkpoints'), 0o755);
-    }
-    fx.cleanup();
-  });
+  it('AC4: rejected transitions change neither the ledger nor the checkpoint', async () => {
+    const fx = await fixture();
+    const ledger = await ledgerText(fx.dir);
+    const checkpoint = await readFile(join(fx.dir, CHECKPOINT));
 
-  it('a rejected transition changes neither the ledger nor the checkpoint', () => {
-    const ledgerBefore = readFileSync(join(fx.root, LEDGER));
-    const checkpointBefore = readFileSync(join(fx.root, CHECKPOINT));
+    const forgedToken = await raw(fx.dir, fx.env, ['approve', SPEC], 'not-a-valid-token\n');
+    expect(forgedToken.code).not.toBe(0);
+    expect(forgedToken.stderr.trim().length).toBeGreaterThan(0);
+    // A draft cannot be assigned work before approval.
+    const early = await raw(fx.dir, fx.env, ['next', SPEC]);
+    expect(early.code).not.toBe(0);
 
-    // A token with the right shape but a wrong signature is a rejected transition.
-    const forged = factory(fx, ['approve', SPEC], 'eyJ4IjoxfQ.AAAA\n');
-    expect(forged.status).not.toBe(0);
-    expect(forged.stderr.trim().length).toBeGreaterThan(0);
+    expect(await ledgerText(fx.dir)).toBe(ledger);
+    expect((await readFile(join(fx.dir, CHECKPOINT))).equals(checkpoint)).toBe(true);
+    expect(await readdir(join(fx.dir, CHECKPOINT_DIR))).toEqual([`${SPEC}.json`]);
+  }, 10_000);
 
-    expect(readFileSync(join(fx.root, LEDGER))).toEqual(ledgerBefore);
-    expect(readFileSync(join(fx.root, CHECKPOINT))).toEqual(checkpointBefore);
-  });
+  for (const kind of ['file', 'directory'] as const) {
+    it(`AC4: a symbolic link on the checkpoint ${kind} path is refused before append and never followed`, async () => {
+      const fx = await fixture();
+      const target = await externalDir();
+      await writeFile(join(target, `${SPEC}.json`), 'external original\n');
+      if (kind === 'file') {
+        await rm(join(fx.dir, CHECKPOINT));
+        await symlink(join(target, `${SPEC}.json`), join(fx.dir, CHECKPOINT));
+      } else {
+        await rm(join(fx.dir, CHECKPOINT_DIR), { recursive: true });
+        await symlink(target, join(fx.dir, CHECKPOINT_DIR));
+      }
+      const link = kind === 'file' ? CHECKPOINT : CHECKPOINT_DIR;
+      const ledger = await ledgerText(fx.dir);
+      const external = await bytesOf(target);
 
-  it('an unsafe symbolic link on the checkpoint path is refused before append', () => {
-    const externalDir = join(fx.root, '..');
-    const target = join(externalDir, `${fx.root.split('/').pop()}-external-target.json`);
-    writeFileSync(target, 'external-original\n');
-    rmSync(join(fx.root, CHECKPOINT));
-    symlinkSync(target, join(fx.root, CHECKPOINT));
-    const ledgerBefore = readFileSync(join(fx.root, LEDGER));
+      const out = await tryApprove(fx);
+      expect(out.code).not.toBe(0);
+      expect(out.stderr.trim().length).toBeGreaterThan(0);
+      expect(await ledgerText(fx.dir)).toBe(ledger);
+      expect(await bytesOf(target)).toEqual(external);
+      expect((await lstat(join(fx.dir, link))).isSymbolicLink()).toBe(true);
 
-    const run = approve(fx);
-    expect(run.status).not.toBe(0);
-    expect(run.stderr.trim().length).toBeGreaterThan(0);
+      // With the link gone, the same transition succeeds and publishes a regular file.
+      await rm(join(fx.dir, link));
+      if (kind === 'directory') await mkdir(join(fx.dir, CHECKPOINT_DIR));
+      const retry = await tryApprove(fx);
+      expect(retry.code, retry.stderr).toBe(0);
+      await expectCurrentCheckpoint(fx.dir);
+      expect(await bytesOf(target)).toEqual(external);
+    }, 10_000);
+  }
 
-    expect(readFileSync(join(fx.root, LEDGER))).toEqual(ledgerBefore);
-    expect(readFileSync(target, 'utf8')).toBe('external-original\n');
-    rmSync(target, { force: true });
-  });
+  it('AC4: a replacement failure after append leaves one verified append, the committed tip in the error and recoverable context', async () => {
+    const fx = await approvedFixture();
+    const dir = join(fx.dir, CHECKPOINT_DIR);
+    const ledgerBefore = await ledgerText(fx.dir);
+    const checkpointBefore = await readFile(join(fx.dir, CHECKPOINT));
+    const linesBefore = ledgerBefore.split('\n').filter((line) => line !== '').length;
 
-  it('a replacement failure after append keeps one verified append and recoverable context', () => {
-    const before = statusOf(fx);
-    // Making the checkpoint directory read-only makes the atomic replacement fail after the ledger append.
-    chmodSync(join(fx.root, 'docs/checkpoints'), 0o555);
-    const checkpointBefore = readFileSync(join(fx.root, CHECKPOINT));
-    const linesBefore = readFileSync(join(fx.root, LEDGER), 'utf8').trimEnd().split('\n').length;
+    await chmod(dir, 0o555);
+    // approved -> implementing is appended when the implementer packet is issued.
+    const out = await raw(fx.dir, fx.env, ['next', SPEC]).finally(() => chmod(dir, 0o755));
+    expect(await readdir(dir)).toEqual([`${SPEC}.json`]);
+    const ledgerAfter = await ledgerText(fx.dir);
+    expect(ledgerAfter.startsWith(ledgerBefore)).toBe(true);
+    expect(ledgerAfter.split('\n').filter((line) => line !== '').length).toBe(linesBefore + 1);
+    const committed = project(ledgerAfter);
+    expect(committed.state).toBe('implementing');
 
-    const run = approve(fx);
-    const after = statusOf(fx);
-    const linesAfter = readFileSync(join(fx.root, LEDGER), 'utf8').trimEnd().split('\n').length;
+    expect(out.code).not.toBe(0);
+    expect(out.stderr).toContain(String(committed.tip));
+    expect(out.stderr).toMatch(/checkpoint/i);
+    expect((await readFile(join(fx.dir, CHECKPOINT))).equals(checkpointBefore)).toBe(true);
 
-    expect(after.state).toBe('approved');
-    expect(after.tip).not.toBe(before.tip);
-    expect(linesAfter).toBe(linesBefore + 1);
-
-    // The error names the committed tip and the checkpoint failure.
-    expect(run.stdout + run.stderr).toContain(after.tip);
-    expect(run.stderr.trim().length).toBeGreaterThan(0);
-
-    // The ledger verifies, the stale checkpoint is untouched, and context still reports the new tip.
-    expect(factory(fx, ['ledger', 'verify', SPEC]).status).toBe(0);
-    expect(readFileSync(join(fx.root, CHECKPOINT))).toEqual(checkpointBefore);
-    const context = factory(fx, ['context', SPEC, '--fields', 'state,tip']);
-    expect(context.status, context.stderr).toBe(0);
-    expect(JSON.parse(context.stdout)).toEqual({ state: 'approved', tip: after.tip });
-  });
+    const verified = await cli(fx, ['ledger', 'verify', SPEC]);
+    expect(verified.code, verified.stderr).toBe(0);
+    const context = await raw(fx.dir, fx.env, ['context', SPEC]);
+    expect(context.code, context.stderr).toBe(0);
+    expect(context.stdout).toBe(expectedLine(committed));
+  }, 10_000);
 });
