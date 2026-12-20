@@ -201,24 +201,40 @@ it('AC4 does not block while spend stays below the ceiling', async () => {
   expect(fx.ledger()).toBe(before);
 });
 
-it('AC8 reports usage errors with exit 2', () => {
+const usageCases: [string, [string[], RegExp][]][] = [
+  [
+    'budget',
+    [
+      [['budget', 'SPEC-9'], /SPEC-NNN/],
+      [['budget'], /usage/],
+      [['budget', spec, 'extra'], /usage/],
+    ],
+  ],
+  [
+    'raise-challenge',
+    [
+      [['raise-challenge', 'bad', '--usd', '1'], /SPEC-NNN/],
+      [['raise-challenge', spec], /usage/],
+      [['raise-challenge', spec, '--usd'], /usage/],
+      [['raise-challenge', spec, '--usd', '0'], /positive/],
+      [['raise-challenge', spec, '--usd', '-3'], /positive/],
+      [['raise-challenge', spec, '--usd', 'abc'], /positive/],
+      [['raise-challenge', spec, '--usd', '1', '--more'], /usage/],
+      [['raise-challenge', spec, '--other', '1'], /usage/],
+    ],
+  ],
+  [
+    'raise',
+    [
+      [['raise', 'nope'], /SPEC-NNN/],
+      [['raise', spec, 'extra'], /usage/],
+      [['raise'], /usage/],
+    ],
+  ],
+];
+
+it.each(usageCases)('AC8 reports %s usage errors with exit 2', (_name, cases) => {
   fx = makeFixture();
-  const cases: [string[], RegExp][] = [
-    [['budget', 'SPEC-9'], /SPEC-NNN/],
-    [['budget'], /usage/],
-    [['budget', spec, 'extra'], /usage/],
-    [['raise-challenge', 'bad', '--usd', '1'], /SPEC-NNN/],
-    [['raise-challenge', spec], /usage/],
-    [['raise-challenge', spec, '--usd'], /usage/],
-    [['raise-challenge', spec, '--usd', '0'], /positive/],
-    [['raise-challenge', spec, '--usd', '-3'], /positive/],
-    [['raise-challenge', spec, '--usd', 'abc'], /positive/],
-    [['raise-challenge', spec, '--usd', '1', '--more'], /usage/],
-    [['raise-challenge', spec, '--other', '1'], /usage/],
-    [['raise', 'nope'], /SPEC-NNN/],
-    [['raise', spec, 'extra'], /usage/],
-    [['raise'], /usage/],
-  ];
   for (const [args, message] of cases) {
     const out = fx.cli(args, '');
     expect(out.status, args.join(' ')).toBe(2);
