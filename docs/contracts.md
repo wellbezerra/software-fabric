@@ -41,6 +41,10 @@ node scripts/factory.ts independence <implementer-result> <other-result>...
 
 `models check` (`npm run check:models`) reads `./models.yaml` without a file, prints one line per problem and runs in `gate:fast` after `check:specs`. `models get` prints one model. Exit 0 clean, 1 problems, 2 usage error, unreadable file, or unknown role or rail.
 
+## Version
+
+`node scripts/factory.ts version` prints `{"name":"<name>","version":"<version>"}` from the repository `package.json` as one line, armed or disarmed, and writes nothing. An extra argument exits 2 with a stderr line naming it and `usage: factory.ts version`. An unreadable `package.json`, or one without a string `name` and `version`, exits 1.
+
 ## Ledger verification
 
 Run `npm run --silent factory -- ledger verify SPEC-NNN` to verify a spec's ledger.

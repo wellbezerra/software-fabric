@@ -15,6 +15,7 @@
 // node scripts/factory.ts models get <role> [--rail <rail>]
 // node scripts/factory.ts skills check [--dir <path>]
 // node scripts/factory.ts independence <implementer-result> <other-result>...
+// node scripts/factory.ts version
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,7 @@ import { releaseCommand } from '../src/release/command.ts';
 import { runCommand } from '../src/run/index.ts';
 import { checkSkills, formatProblem } from '../src/skills/index.ts';
 import { checkSpec } from '../src/specs/index.ts';
+import { versionCommand } from '../src/version/index.ts';
 import { deliveryCommand } from '../src/workflow/delivery.ts';
 import { workflow } from '../src/workflow/index.ts';
 import { projectCommand, syncAfterTransition } from '../src/workflow/project.ts';
@@ -272,6 +274,10 @@ if (command === 'sync') {
     console.error((error as Error).message);
     process.exit(error instanceof LedgerError ? error.exitCode : 2);
   }
+} else if (command === 'version') {
+  const { stdout, stderr, exitCode } = versionCommand(process.cwd(), args);
+  if (stderr) process.stderr.write(stderr);
+  process.stdout.write(stdout, () => process.exit(exitCode));
 } else if (command === 'ledger') ledgerCommand(args);
 else if (command === 'models') modelsCommand(args);
 else if (command === 'skills') skillsCommand(args);
@@ -281,7 +287,7 @@ else runContractCommand(command, args);
 function runContractCommand(command: string | undefined, args: string[]) {
   if (command !== 'validate' && command !== 'check') {
     console.error(
-      'usage: factory.ts validate <file>... | check [<file>...] | skills check [--dir <path>] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next SPEC-NNN [--rail <rail>] [--recover test|implementation] | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | drive SPEC-NNN [--recover test|implementation] [--rail <role>=<rail>]... | release prepare|finalize vX.Y.Z',
+      'usage: factory.ts validate <file>... | check [<file>...] | skills check [--dir <path>] | models ... | independence ... | ledger verify SPEC-NNN | new ... | status SPEC-NNN | challenge SPEC-NNN | approve SPEC-NNN | next SPEC-NNN [--rail <rail>] [--recover test|implementation] | submit ... | publish SPEC-NNN | merge SPEC-NNN | sync SPEC-NNN | budget SPEC-NNN | raise-challenge SPEC-NNN --usd N | raise SPEC-NNN | run <role> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] | drive SPEC-NNN [--recover test|implementation] [--rail <role>=<rail>]... | release prepare|finalize vX.Y.Z | version',
     );
     process.exit(2);
   }
