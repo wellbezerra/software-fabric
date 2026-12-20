@@ -27,7 +27,7 @@ ledger only to block on the cost ceiling.
   escapes its group with `setsid` is a residual risk, mitigated by the tool sandbox.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`; on a name collision the write retries with a fresh suffix, up to 8 times, then fails loudly; the cost is reported in the error message but not recorded) with times, `exit_status`, `outcome`, `failure`,
-  `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `write_violations`, `skill`,
+  `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `last_message` (Codex: the last `agent_message` text, at most 2000 characters, else null), `write_violations`, `skill`,
   `result_exists`, `result_valid`; `tool` is `claude` or `codex`.
 - Estimated spend: when the spec has estimated runs, `factory run` and `factory drive` print the `factory budget` warning on stderr at the budget check, before the session.
 - Lock: `.factory/locks/SPEC-NNN.lock` is held from the budget check through the record (see `docs/budget.md`); in the spec checkout of `factory drive` it is a `.factory/` file that stays unchanged during the session, so it is not a violation.
@@ -44,7 +44,9 @@ ledger only to block on the cost ceiling.
 ## Codex (`--tool codex`)
 
 - Command: `codex exec -m <packet model> -s workspace-write -C .factory/worktrees/SPEC-NNN --json --ephemeral
-  --add-dir <dir of result_path> <prompt>`. Never `--dangerously-bypass-approvals-and-sandbox`,
+  --add-dir <dir of result_path> --add-dir <absolute git dir> --add-dir <absolute common git dir> <prompt>`
+  (the git dirs let the session commit in a drive worktree, whose `.git` points into the repository; equal dirs
+  are passed once; if git cannot resolve them the run fails before any session). Never `--dangerously-bypass-approvals-and-sandbox`,
   `danger-full-access`, `--cloud` or `--remote`. The prompt is the same packet-only prompt. No settings file.
 - Usage: `session_id` is the `thread_id` of `thread.started`; tokens come from the last `turn.completed`
   `usage` (`input_tokens` includes `cached_input_tokens`). No `turn.completed` fails the run

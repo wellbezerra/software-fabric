@@ -50,6 +50,7 @@ import type {
 import {
   changedFactory,
   changedSince,
+  gitDirs,
   headOf,
   isSpecWorktree,
   prepareWorktree,
@@ -328,9 +329,15 @@ export async function runCommand(
         skillVersion: skill.version,
       });
       delete clean[KEY_FILE_VAR];
+      const dirs = gitDirs(worktree);
+      if (dirs === null)
+        throw new LedgerError(`cannot resolve the git dirs of the worktree ${worktree}`, 1);
       spec = {
         command: 'codex',
-        args: buildCodexArgs(packet, prompt, worktree, dirname(resultFile)),
+        args: buildCodexArgs(packet, prompt, worktree, dirname(resultFile), [
+          dirs.gitDir,
+          dirs.commonDir,
+        ]),
         cwd: worktree,
         env: clean,
         timeoutMs: minutes * 60_000,
@@ -481,6 +488,7 @@ export async function runCommand(
       cost_usd: stream
         ? costUsd(prices[packet.model], inputTokens, cachedTokens, outputTokens)
         : count(doc?.total_cost_usd),
+      last_message: stream?.lastMessage?.slice(0, 2000) ?? null,
       write_violations: violations,
       skill: { name: skill.name, version: skill.version, sha256: skill.sha256 },
       telemetry: telemetry.endpoint !== null,

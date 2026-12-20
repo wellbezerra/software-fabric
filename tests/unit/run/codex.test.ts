@@ -58,6 +58,7 @@ it('parses the thread id and the last turn.completed usage', () => {
     completed: true,
     inputTokens: 10,
     cachedInputTokens: 4,
+    lastMessage: null,
     outputTokens: 5,
   });
   expect(parseCodexStream('{"type":"thread.started","thread_id":"t"}')).toMatchObject({
@@ -124,4 +125,26 @@ it('denies git add with force in the common flag positions', () => {
       'Bash(git add -Af:*)',
     ]),
   );
+});
+
+it('adds each distinct git dir after the result dir', () => {
+  const args = buildCodexArgs(packet('implementer', []), 'p', '/wt', '/repo/.r', [
+    '/repo/.git/worktrees/S',
+    '/repo/.git',
+    '/repo/.git',
+  ]);
+  const dirs = args.flatMap((a, i) => (args[i - 1] === '--add-dir' ? [a] : []));
+  expect(dirs).toEqual(['/repo/.r', '/repo/.git/worktrees/S', '/repo/.git']);
+});
+
+it('keeps the last agent_message and ignores other items', () => {
+  const item = (type: string, text: unknown) =>
+    JSON.stringify({ type: 'item.completed', item: { type, text } });
+  const out = parseCodexStream(
+    [item('agent_message', 'first'), item('reasoning', 'x'), item('agent_message', 'last')].join(
+      '\n',
+    ),
+  );
+  expect(out.lastMessage).toBe('last');
+  expect(parseCodexStream('{"type":"turn.started"}').lastMessage).toBeNull();
 });

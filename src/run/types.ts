@@ -8,7 +8,7 @@ export interface LaunchSpec {
   command: string;
   /**
    * Claude Code: `-p <prompt> --model <m> --output-format json --permission-mode dontAsk --settings <file>`.
-   * Codex: `exec -m <m> -s workspace-write -C <worktree> --json --ephemeral --add-dir <result dir> <prompt>`.
+   * Codex: `exec -m <m> -s workspace-write -C <worktree> --json --ephemeral --add-dir <result dir> --add-dir <git dir> --add-dir <common git dir> <prompt>`.
    */
   args: string[];
   /** The per-spec worktree, `.factory/worktrees/SPEC-NNN`. */
@@ -138,6 +138,8 @@ export interface RunRecord {
    * `prices.<model>`, or null without a price (SPEC-015 counts it as unmeasured).
    */
   cost_usd: number | null;
+  /** Codex only: text of the last `agent_message`, cut to 2000 characters; null otherwise or when absent. */
+  last_message: string | null;
   /**
    * Paths changed in the worktree since the session started (committed or not, untracked
    * included, gitignored excluded) that match no packet `writes` glob. Non-empty fails the run.
