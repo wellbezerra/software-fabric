@@ -121,6 +121,7 @@ export async function driveCommand(
     }
     const wt = ensureSpecCheckout(root, id);
     let publishedTip: string | null = null;
+    let prNumber: number | null = null;
     // --recover applies only to the block present when drive starts, never to a later one.
     let recovering = recover !== undefined && snapshot(wt, id).last.to === 'blocked';
 
@@ -189,12 +190,25 @@ export async function driveCommand(
             ]).data as Packet;
             const tool = packet.rail === 'openai' ? 'codex' : 'claude';
             line.tool = tool;
-            const run = await runCommand(wt, schemas, [plan.role, id, '--tool', tool], {
-              ...(options.launcher ? { launcher: options.launcher } : {}),
-              ...(options.exporter ? { exporter: options.exporter } : {}),
-              ...(options.env ? { env: options.env } : {}),
-              ...(options.now ? { now: options.now } : {}),
-            });
+            const run = await runCommand(
+              wt,
+              schemas,
+              [
+                plan.role,
+                id,
+                '--tool',
+                tool,
+                ...(plan.role === 'pr-reviewer' && prNumber !== null
+                  ? ['--pr', String(prNumber)]
+                  : []),
+              ],
+              {
+                ...(options.launcher ? { launcher: options.launcher } : {}),
+                ...(options.exporter ? { exporter: options.exporter } : {}),
+                ...(options.env ? { env: options.env } : {}),
+                ...(options.now ? { now: options.now } : {}),
+              },
+            );
             if (run.diagnostic) err(run.diagnostic);
             if (run.exitCode !== 0) {
               line.exit_code = 1;
@@ -209,7 +223,15 @@ export async function driveCommand(
             line.exit_code = submitted.exitCode === 0 ? 0 : 1;
           }
         } else if (plan.kind === 'publish') {
-          await deliveryCommand(wt, schemas, 'publish', [id], options.transport, options.token);
+          const published = await deliveryCommand(
+            wt,
+            schemas,
+            'publish',
+            [id],
+            options.transport,
+            options.token,
+          );
+          prNumber = published.data.pr;
           publishedTip = tip;
         } else {
           await deliveryCommand(wt, schemas, 'merge', [id], options.transport, options.token);

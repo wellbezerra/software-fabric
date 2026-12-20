@@ -71,7 +71,7 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
 A rerun continues from the ledger state. Before assigning a role, drive looks for the saved result of the
 current assignment: a file at the packet `result_path` that validates against `result.v1`, names the spec,
 role and model of the packet and was written at the checkout `HEAD`. If it exists, drive submits it
-without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent,
+without a new session. A ledger transition is made once per tip, and `publish` and `merge` are idempotent (drive keeps the PR number `publish` returns and passes it to the pr-reviewer as `--pr N`; every invocation publishes before the reviewer step),
 so no event is written twice. Before submitting a saved result, drive refuses (exit 1) when the spec
 checkout is dirty: `git status --porcelain --untracked-files=all` lists any path other than the ledger
 (compared by equality); gitignored files such as `.factory/` and `node_modules` do not count. A result
