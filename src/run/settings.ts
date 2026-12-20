@@ -70,7 +70,7 @@ export function buildSettings(
 
 /**
  * Builds the prompt: the role skill body first, then the packet data (spec path, role, reads,
- * writes and result path).
+ * writes, assigned model and result path).
  */
 export function buildPrompt(
   packet: Packet,
@@ -90,6 +90,7 @@ export function buildPrompt(
     'Writes:',
     ...list(packet.writes),
     `Result path: ${packet.result_path}`,
+    `Copy this field exactly into result.v1, without aliases: "model": ${JSON.stringify(packet.model)}`,
     `Write the result.v1 JSON to ${resultFile}`,
   ];
   if (pr !== undefined) lines.push(`Pull request: #${pr}`);
