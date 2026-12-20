@@ -203,7 +203,7 @@
       "then": {
         "properties": {
           "to": {
-            "enum": ["awaiting_merge", "merged"]
+            "enum": ["awaiting_merge", "merged", "blocked"]
           }
         }
       }
@@ -409,6 +409,20 @@
               },
               "failure": {
                 "const": "implementation"
+              }
+            }
+          },
+          {
+            "required": ["from", "to", "failure", "pr", "sha"],
+            "properties": {
+              "from": {
+                "const": "awaiting_merge"
+              },
+              "to": {
+                "const": "blocked"
+              },
+              "failure": {
+                "const": "test"
               }
             }
           },

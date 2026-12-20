@@ -59,6 +59,8 @@ export interface TransitionRequest {
   internal?: boolean;
   validatorAssignment?: string;
   delivery?: { pr: number; sha: string; mergeSha: string };
+  /** Factory evidence for reopening an approved spec after required CI failed. */
+  reopen?: { pr: number; sha: string };
 }
 
 export interface Spec {
@@ -111,7 +113,7 @@ export function allowed(
     case 'reviewing':
       return to === 'awaiting_merge' || to === 'implementing';
     case 'awaiting_merge':
-      return to === 'merged';
+      return to === 'merged' || (to === 'blocked' && failure === 'test');
     case 'blocked':
       if (last.failure === 'budget') return false;
       if (last.from === 'implementing') return to === 'implementing' && failure === undefined;
@@ -165,6 +167,10 @@ export function evidenceProblem(
       complete(event.criteria ?? [], spec);
     if (passed !== (event.to === 'reviewing'))
       return 'review requires complete first-run validation';
+  }
+  if (event.from === 'awaiting_merge' && event.to === 'blocked') {
+    if (event.sha !== last?.sha || event.pr !== last?.pr || event.failure !== 'test')
+      return 'CI recovery must bind the approved pull request and head';
   }
   if (event.to === 'validating') {
     if (event.round !== round) return 'incorrect validation round';

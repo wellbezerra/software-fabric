@@ -55,6 +55,10 @@ The class must match the block: a budget block is refused (only an owner raise r
 classified `test` or `implementation` accepts only that class; an unclassified block from `validating`
 accepts either; a block from `implementing` accepts only `implementation`.
 
+- A spec in `awaiting_merge` whose required CI gate failed is reopened only by
+  `drive SPEC-NNN --recover test` (SPEC-041): the factory writes an `awaiting_merge` to `blocked` event with
+  failure `test`, bound to the PR and approved SHA, then the recovery below applies. The old review never
+  carries over: the new SHA needs a new independent approval and passing CI.
 - `--recover test` issues a validator packet that writes only `tests/acceptance/SPEC-NNN/**`. Its model
   must differ from the implementer's and from every earlier validator of the spec (each ledger event
   written by a validator), checked at issue and at submit. The delivery must change only the acceptance

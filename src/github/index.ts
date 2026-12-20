@@ -5,6 +5,7 @@ export {
   type DeliveryTransport,
   type GitHubConfig,
   type MergeTarget,
+  match as matchPullRequest,
   mergeSpec,
   type PullRequest,
   publishSpec,

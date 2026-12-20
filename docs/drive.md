@@ -59,6 +59,15 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
   see docs/workflow.md) and then the normal loop; if that step ends blocked again, drive stops. Drive never
   picks the class itself. `--recover test --escalate` passes `--escalate` to that recovery step only (the validator runs on the rail's large tier model; see docs/workflow.md); later steps use the rail's normal models. `--escalate` without `--recover test` exits 2. `--recover` applies only to the block present when drive starts, not to a block that arises later in the same invocation. A budget block is refused before any step line (exit 1, naming the budget); only the owner raise recovers it. The not-converging stop below also applies before a recovery step that would start, or can only lead to, round 3. A bad class or a
   missing value exits 2.
+- `awaiting_merge` with `--recover test` reopens the spec after required CI failed on the approved SHA
+  (SPEC-041). Drive verifies, through the App, the open approved PR and branch head, the clean checkout, the
+  approved scope, the independent review, a single trusted completed `gate` failure on this SHA and a
+  successful `commits` check. Only then does it record one `awaiting_merge` to `blocked` (test) event bound to
+  the PR and SHA, sync the Project (step line `reopen`) and continue as an ordinary test recovery. Any other
+  evidence (missing, pending, cancelled, ambiguous or untrusted gate, failed commits, wrong PR or SHA) is
+  refused without a ledger write, session, push or merge. A rerun after a stop sees the recorded block and
+  recovers from it once. The corrected head needs a fresh independent review and successful CI before merge.
+  `--recover implementation` in `awaiting_merge` is refused; without `--recover` drive merges as usual.
 - Not converging, exit 1: before any role step whose delivery would start validation round 3, that is, before
   the implementer when two full-gate rounds are already recorded, and before the validator of a round 3. A
   round advances when a PR review requests changes (reviewing, implementing, validating again), which is how

@@ -5,7 +5,7 @@ import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { resultProblem, runCommand } from '../run/index.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
-import { deliveryCommand } from '../workflow/delivery.ts';
+import { deliveryCommand, reopenAfterCi } from '../workflow/delivery.ts';
 import { snapshot, workflow } from '../workflow/index.ts';
 import { syncAfterTransition } from '../workflow/project.ts';
 import { armed, exists } from '../workflow/repository.ts';
@@ -122,6 +122,26 @@ export async function driveCommand(
     const wt = ensureSpecCheckout(root, id);
     let publishedTip: string | null = null;
     let prNumber: number | null = null;
+    const waiting = snapshot(wt, id).last;
+    if (waiting.to === 'awaiting_merge' && recover === 'implementation')
+      return stop(
+        `${id} is awaiting_merge; --recover implementation cannot reopen it, only --recover test after a failed CI gate`,
+      );
+    if (waiting.to === 'awaiting_merge' && recover === 'test') {
+      await reopenAfterCi(wt, schemas, id, options.transport, options.token);
+      prNumber = waiting.pr ?? null;
+      emit({
+        spec: id,
+        step: 'reopen',
+        role: 'orchestrator',
+        tool: 'factory',
+        state_before: 'awaiting_merge',
+        state_after: 'blocked',
+        exit_code: 0,
+      });
+      if ((await sync(wt, id, options.token)) !== 0)
+        return stop(`${id}: Project sync failed; rerun drive --recover test to continue`);
+    }
     // --recover applies only to the block present when drive starts, never to a later one.
     let recovering = recover !== undefined && snapshot(wt, id).last.to === 'blocked';
 

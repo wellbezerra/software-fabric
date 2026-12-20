@@ -73,7 +73,7 @@ async function authorize(input: DeliveryTarget, transport: DeliveryTransport): P
   await transport.verifyIdentity(input);
 }
 
-function match(input: DeliveryTarget, pr: PullRequest, requireHead: boolean): void {
+export function match(input: DeliveryTarget, pr: PullRequest, requireHead: boolean): void {
   const fullName = `${input.owner}/${input.repo}`.toLowerCase();
   if (
     !Number.isSafeInteger(pr.number) ||

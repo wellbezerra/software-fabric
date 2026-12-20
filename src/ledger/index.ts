@@ -268,6 +268,12 @@ function buildEvent(
     }
   }
   if (from === 'blocked' && failure) event.failure = failure;
+  if (from === 'awaiting_merge' && to === 'blocked') {
+    const reopen = request.reopen;
+    if (!reopen || reopen.pr !== last?.pr || reopen.sha !== last?.sha || reopen.sha !== head(root))
+      throw new LedgerError('CI recovery evidence does not match the approved review');
+    Object.assign(event, { sha: reopen.sha, pr: reopen.pr, failure: 'test' });
+  }
   if (from === 'reviewing') {
     if (result?.role !== 'pr-reviewer') throw new LedgerError('PR reviewer result required');
     const sha = head(root);
