@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { verifyHistory } from '../../../src/ledger/index.ts';
@@ -24,6 +24,19 @@ const head = () => git(fx.tree, 'rev-parse', 'HEAD');
 const drive = (args: string[], extra: Parameters<typeof runDrive>[2] = {}) =>
   runDrive(fx.cwd, args, extra);
 const events = () => verifyHistory(fx.tree, spec).events;
+
+/** Escalation needs a validator that differs from tiers.large: use the earlier haiku one. */
+function useHaikuValidator() {
+  const file = join(fx.cwd, 'models.yaml');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      /(validator:\n {6}model: )claude-opus-5-5/,
+      '$1claude-haiku-5-5',
+    ),
+  );
+  commitAll(fx.cwd, 'models');
+}
 
 async function blockedByValidation() {
   fx.approve();
@@ -186,7 +199,20 @@ it('refuses --recover on a budget block before any step line', async () => {
   expect(second.calls).toEqual([]);
 });
 
+it('SPEC-033 AC2 drive --recover test --escalate refuses on the repository Claude rail', async () => {
+  await blockedByValidation();
+  const { calls, launcher } = fakeLauncher();
+  const run = await drive(['--recover', 'test', '--escalate'], {
+    launcher,
+    transport: fakeTransport(head),
+  });
+  expect(run.exitCode).toBe(1);
+  expect(calls).toEqual([]);
+  expect(run.stderr).toContain('claude-opus-5-5');
+});
+
 it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on the large model', async () => {
+  useHaikuValidator();
   await blockedByValidation();
   const { calls, launcher } = fakeLauncher();
   const run = await drive(['--recover', 'test', '--escalate'], {
