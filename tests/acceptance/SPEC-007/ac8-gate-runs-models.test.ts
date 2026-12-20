@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDir,
   expectLineNaming,
@@ -60,6 +60,17 @@ function runGateFast(dir: string): { status: number | null; output: string } {
 }
 
 describe('AC8: the gate runs the models check', () => {
+  // The repository copy is setup, so it runs in beforeAll and is not counted in the case limit.
+  let repoCopy = '';
+  beforeAll(() => {
+    repoCopy = gateCopy(readFileSync(join(REPO_ROOT, 'models.yaml'), 'utf8'));
+  }, 60_000);
+  afterAll(() => {
+    if (repoCopy !== '') {
+      removeCopy(repoCopy);
+    }
+  });
+
   it('fails when the claude validator is the implementer model, and names the validator', () => {
     const implementerModel = roleField('claude', 'implementer', 'model');
     const broken = withRoleField(readModels(), 'claude', 'validator', 'model', implementerModel);
@@ -77,13 +88,8 @@ describe('AC8: the gate runs the models check', () => {
   }, 10000);
 
   it('passes with the repository models file', () => {
-    const dir = gateCopy(readFileSync(join(REPO_ROOT, 'models.yaml'), 'utf8'));
-    try {
-      const run = runGateFast(dir);
-      expect(run.output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND/);
-      expect(run.status).toBe(0);
-    } finally {
-      removeCopy(dir);
-    }
+    const run = runGateFast(repoCopy);
+    expect(run.output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND/);
+    expect(run.status).toBe(0);
   }, 10000);
 });
