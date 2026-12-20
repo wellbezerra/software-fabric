@@ -81,6 +81,11 @@ and the reason: the schema errors, or which fields mismatch. It is not submitted
 through to `next`; remove the file and rerun drive to start a new session. A timeout, non-zero exit or
 spawn error without tampering may resume.
 
+If an implementer committed before losing its result, the next invocation starts a fresh
+session on that commit. The original packet and base SHA stay fixed. The checkout must be
+clean and the full history since the base must stay within the assigned writes. Outside changes
+cannot be justified by a quarantined result. The new result must cover the whole assignment.
+
 Quarantine: when `factory run` finds tampering after a session (write violations, `.factory` file changes
 or a ledger change), it moves the result file to `.factory/quarantine/SPEC-NNN/<tip>-<stamp>-<hex>-<role>.json`
 before failing (an invalid result is moved the same way), so a tampered run never leaves a resumable result and a rerun starts a fresh session. Run

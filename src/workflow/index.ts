@@ -1,7 +1,7 @@
 import { join, matchesGlob } from 'node:path';
 import { approve, challenge } from '../approval/index.ts';
 import type { SchemaSet } from '../contracts/index.ts';
-import { acceptanceOnly, head } from '../ledger/git.ts';
+import { acceptanceOnly, clean, head } from '../ledger/git.ts';
 import {
   LedgerError,
   type LedgerEvent,
@@ -123,13 +123,16 @@ function next(
 
   let path = packetPath(root, id, tip);
   const existing = exists(path) ? loadPacket(schemas, path) : undefined;
+  // A failed session can commit before its result is quarantined. Revalidate the
+  // original assignment, including its read list, without rebasing its write boundary.
+  const retry = existing && last.to === 'implementing' && existing.base_sha !== sha;
   const packet = makePacket(
     root,
     schemas,
     spec,
     last,
     tip,
-    sha,
+    retry ? existing.base_sha : sha,
     rail ?? existing?.rail,
     recover,
     escalate,
@@ -138,6 +141,12 @@ function next(
   if (existing) {
     if (last.to === 'approved') throw new LedgerError('conflicting assignment on approval');
     checkPacket(existing, packet);
+    if (retry) {
+      if (exists(join(root, packet.result_path)))
+        throw new LedgerError('conflicting stored assignment');
+      clean(root, `docs/ledger/${id}.jsonl`);
+      implementationChanges(root, packet.base_sha, { head_sha: sha }, packet.writes);
+    }
     return existing;
   }
   if (last.to === 'approved') {
@@ -157,7 +166,12 @@ function next(
   return packet;
 }
 
-function implementationChanges(root: string, base: string, result: Result, writes: string[]) {
+function implementationChanges(
+  root: string,
+  base: string,
+  result: Pick<Result, 'head_sha' | 'files' | 'deviations'>,
+  writes: string[],
+) {
   const changes = changedPaths(root, base, result.head_sha);
   const declared = new Set(result.deviations?.map(({ path }) => path));
   for (const path of [...changes, ...(result.files ?? []), ...declared]) {
