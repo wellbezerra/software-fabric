@@ -83,3 +83,23 @@ it('builds the prompt from packet data and the arguments from the packet model',
     '/s.json',
   ]);
 });
+
+it('adds a Recovery section only for a recovery packet', () => {
+  const base = packet('validator', ['tests/acceptance/SPEC-014/**']);
+  const plain = buildPrompt(base, resultFile, 'BODY');
+  expect(plain).not.toContain('Recovery');
+  const test = buildPrompt({ ...base, recover: 'test' }, resultFile, 'BODY');
+  expect(test.startsWith(plain)).toBe(true);
+  expect(test).toContain('rejected as a test bug');
+  expect(test).toContain('HEAD unchanged is refused');
+  const impl = buildPrompt(
+    { ...packet('implementer', ['src/**']), recover: 'implementation' },
+    resultFile,
+    'BODY',
+  );
+  expect(impl).toContain('last event of the spec');
+  expect(impl).toContain('docs/ledger/SPEC-014.jsonl');
+  expect(impl).not.toContain('SPEC-NNN');
+  expect(impl).toContain('do not change the acceptance suite');
+  expect(impl).not.toContain('test bug');
+});

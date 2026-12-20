@@ -46,6 +46,10 @@ For the validator also write:
 - `criteria`: at least one object with `id` (`AC1`, `AC2`, ...), `status` (`pass`, `fail` or
   `deferred`) and `duration_ms`; add `evidence` for a failure and `reason` for a deferral.
 
+## Recovery
+
+In a recovery (the prompt has a Recovery section), write your own acceptance suite from the spec and commit it; never reuse the earlier suite as is.
+
 ## Never
 
 - Never read the implementation or edit code (R-19).

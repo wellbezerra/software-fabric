@@ -12,7 +12,7 @@ ledger only to block on the cost ceiling.
 - Settings: `.factory/runs/SPEC-NNN/<run>.settings.json` (`--settings`, `--model`, `--output-format json`,
   `--permission-mode dontAsk`). Edits only in packet `writes` and the result
   file; `.env*` reads, `git push`, `gh`, `curl`, `wget`, `WebFetch`, `WebSearch` denied. The prompt
-  holds the role skill (see `docs/skills.md`) and packet data; the result goes to `<repo>/<result_path>`.
+  holds the role skill (see `docs/skills.md`) and packet data, plus a short Recovery section when the packet has `recover` (a test recovery must deliver a new acceptance suite and commit it; an implementation recovery must fix the implementation from the last ledger event); the result goes to `<repo>/<result_path>`.
 - Sandbox: the settings enable Claude Code's OS sandbox (`failIfUnavailable`, no network, no
   unsandboxed commands), so `node` and `npm` cannot bypass the denials. It needs bubblewrap and
   socat on Linux, or the run fails.

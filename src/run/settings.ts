@@ -74,7 +74,7 @@ export function buildSettings(
  */
 export function buildPrompt(packet: Packet, resultFile: string, skillBody: string): string {
   const list = (items: string[]) => (items.length > 0 ? items.map((i) => `- ${i}`) : ['- (none)']);
-  return [
+  const lines = [
     skillBody.trimEnd(),
     '',
     '---',
@@ -86,7 +86,22 @@ export function buildPrompt(packet: Packet, resultFile: string, skillBody: strin
     ...list(packet.writes),
     `Result path: ${packet.result_path}`,
     `Write the result.v1 JSON to ${resultFile}`,
-  ].join('\n');
+  ];
+  if (packet.recover) lines.push('', ...recoverySection(packet.recover, packet.spec));
+  return lines.join('\n');
+}
+
+/** The Recovery section of the prompt: what a recovery session must deliver. */
+function recoverySection(recover: NonNullable<Packet['recover']>, spec: string): string[] {
+  if (recover === 'test')
+    return [
+      'Recovery:',
+      'The earlier acceptance tests of this spec were rejected as a test bug. Write your own acceptance suite from the spec alone under the packet writes, replacing the earlier files there (you may delete or rewrite them); do not reuse the earlier suite as is. Commit it, then run it once and record that first run. A delivery that leaves HEAD unchanged is refused.',
+    ];
+  return [
+    'Recovery:',
+    `The earlier delivery was rejected. The last event of the spec's ledger (docs/ledger/${spec}.jsonl) names the failed criteria and gate. Fix the implementation within the packet writes; do not change the acceptance suite.`,
+  ];
 }
 
 /** Builds the `claude` arguments. The prompt travels in `-p`, the model comes from the packet. */
