@@ -23,18 +23,24 @@ afterAll(cleanup);
 
 describe('SPEC-009 workflow commands', () => {
   describe('AC6 acceptance-only delivery', () => {
+    let readyCode = -1;
     let validation: CliOut;
     let gates = '';
     let last: Packet | undefined;
 
     beforeAll(async () => {
-      const { root, validator } = await readyFixture();
+      const { root, validator, readyCode: ready } = await readyFixture();
+      readyCode = ready;
       await acceptanceEvidence(root);
       await writeResult(root, validator, VALIDATED);
       validation = await submit(root, [], { GATE_EXIT: '1' });
       gates = await gateLog(root);
       last = (await ledgerEvents(root)).at(-1);
     }, 60_000);
+
+    it('AC6 accepts the ready implementation submission', () => {
+      expect(readyCode).toBe(0);
+    }, 10_000);
 
     it('AC6 accepts acceptance-only descendant commits', () => {
       expect(validation.code).toBe(1);
@@ -47,11 +53,13 @@ describe('SPEC-009 workflow commands', () => {
   });
 
   describe('AC6 mixed commits', () => {
+    let readyCode = -1;
     let submitted: CliOut;
     let gates = '';
 
     beforeAll(async () => {
-      const { root, validator } = await readyFixture();
+      const { root, validator, readyCode: ready } = await readyFixture();
+      readyCode = ready;
       await mkdir(path.join(root, 'tests/acceptance/SPEC-009'), { recursive: true });
       await writeFile(
         path.join(root, 'tests/acceptance/SPEC-009/evidence.test.ts'),
@@ -66,6 +74,10 @@ describe('SPEC-009 workflow commands', () => {
       submitted = await submit(root);
       gates = await gateLog(root);
     }, 60_000);
+
+    it('AC6 accepts the ready implementation submission before the mixed commit', () => {
+      expect(readyCode).toBe(0);
+    }, 10_000);
 
     it('AC6 rejects mixed commits', () => {
       expect(submitted.code).toBe(1);
