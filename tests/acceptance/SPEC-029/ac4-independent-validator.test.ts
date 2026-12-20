@@ -21,41 +21,56 @@ const OPENAI_VALIDATOR = '    validator:\n      model: gpt-6-luna';
 describe('SPEC-029 AC4: independent recovery validator', () => {
   afterAll(cleanup);
 
-  it('AC4: a test recovery packet on the earlier validator model is refused and the ledger is unchanged; another rail then issues', async () => {
-    const fx = await openFixture();
-    // Round one ran on the claude rail, whose validator model is claude-haiku-5-5.
-    await blockedByValidation(fx);
-    const bytes = await ledgerBytes(fx.dir);
+  describe('test recovery packet on the earlier validator model', () => {
+    // The refusal leaves the ledger unchanged, so the control runs on the same fixture after it.
+    let fx: Fixture;
+    let bytes: Buffer;
+    beforeAll(async () => {
+      fx = await openFixture();
+      // Round one ran on the claude rail, whose validator model is claude-haiku-5-5.
+      await blockedByValidation(fx);
+      bytes = await ledgerBytes(fx.dir);
+    }, 60_000);
 
-    const refused = await nextPacket(fx, ['--recover', 'test']);
-    expect(refused.code).toBe(1);
-    expect(refused.stderr.length).toBeGreaterThan(0);
-    expect(refused.packet).toBeUndefined();
-    expect(await ledgerBytes(fx.dir)).toEqual(bytes);
+    it('AC4: a test recovery packet on the earlier validator model is refused and the ledger is unchanged', async () => {
+      const refused = await nextPacket(fx, ['--recover', 'test']);
+      expect(refused.code).toBe(1);
+      expect(refused.stderr.length).toBeGreaterThan(0);
+      expect(refused.packet).toBeUndefined();
+      expect(await ledgerBytes(fx.dir)).toEqual(bytes);
+    }, 10_000);
 
-    // Control: a different validator model on another rail is accepted.
-    const control = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
-    expect(control.code, control.stderr).toBe(0);
-    expect(control.packet?.model).not.toBe('claude-haiku-5-5');
-  }, 10_000);
+    it('AC4: another rail then issues a test recovery packet on a different validator model', async () => {
+      // Control: a different validator model on another rail is accepted.
+      const control = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
+      expect(control.code, control.stderr).toBe(0);
+      expect(control.packet?.model).not.toBe('claude-haiku-5-5');
+    }, 10_000);
+  });
 
-  it('AC4: a test recovery packet on the implementer model is refused and the ledger is unchanged', async () => {
+  describe('test recovery packet on the implementer model', () => {
+    let fx: Fixture;
+    let bytes: Buffer;
     // The openai validator is given the implementer model of this spec (claude-sonnet-5-5).
     const models = MODELS_YAML.replace(
       OPENAI_VALIDATOR,
       '    validator:\n      model: claude-sonnet-5-5',
     );
-    expect(models).not.toBe(MODELS_YAML);
-    const fx = await openFixture({ models });
-    await blockedByValidation(fx);
-    const bytes = await ledgerBytes(fx.dir);
+    beforeAll(async () => {
+      fx = await openFixture({ models });
+      await blockedByValidation(fx);
+      bytes = await ledgerBytes(fx.dir);
+    }, 60_000);
 
-    const refused = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
-    expect(refused.code).toBe(1);
-    expect(refused.stderr.length).toBeGreaterThan(0);
-    expect(refused.packet).toBeUndefined();
-    expect(await ledgerBytes(fx.dir)).toEqual(bytes);
-  }, 10_000);
+    it('AC4: a test recovery packet on the implementer model is refused and the ledger is unchanged', async () => {
+      expect(models).not.toBe(MODELS_YAML);
+      const refused = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
+      expect(refused.code).toBe(1);
+      expect(refused.stderr.length).toBeGreaterThan(0);
+      expect(refused.packet).toBeUndefined();
+      expect(await ledgerBytes(fx.dir)).toEqual(bytes);
+    }, 10_000);
+  });
 
   // Blocked spec with an issued recovery packet and an independent acceptance commit. Each split
   // case gets its own copy, because the accepted control changes the ledger.
