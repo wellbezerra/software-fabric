@@ -1,7 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkpointFields, checkpointPath, project, serialize } from '../checkpoint/index.ts';
+import {
+  checkpointFields,
+  checkpointPath,
+  projectPrefixes,
+  serialize,
+} from '../checkpoint/index.ts';
 import { verifyHistory } from './index.ts';
 
 export function head(root: string): string {
@@ -67,8 +72,9 @@ export function generatedCheckpoint(root: string, spec: string): boolean {
       JSON.stringify(Object.keys(value)) !== JSON.stringify(checkpointFields)
     )
       return false;
-    const { events, tip } = verifyHistory(root, spec);
-    return text === serialize(project(events, tip ?? ''));
+    const { events } = verifyHistory(root, spec);
+    const bytes = readFileSync(join(root, 'docs/ledger', `${spec}.jsonl`));
+    return projectPrefixes(events, bytes).some((prefix) => serialize(prefix) === text);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT';
   }
