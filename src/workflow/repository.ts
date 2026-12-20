@@ -70,7 +70,6 @@ export function readSpec(root: string, schemas: SchemaSet, id: string) {
     path,
     text,
     issue: Number(fm.value.data.issue),
-    title: String(fm.value.data.title),
     digest: createHash('sha256').update(bytes).digest('hex'),
     protectedPaths: fm.value.data.protected_paths as string[],
   };

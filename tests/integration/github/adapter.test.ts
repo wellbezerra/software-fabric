@@ -341,16 +341,14 @@ describe('GitHubDelivery refs and pull requests', () => {
       'GET /repos/acme/widgets/pulls?': () => [pr],
     });
     await delivery.verifyIdentity(config);
-    expect(await delivery.createPullRequest(branch, 'Closes #10', 'SPEC-001: Fixture')).toEqual(
-      prView,
-    );
+    expect(await delivery.createPullRequest(branch, 'Closes #10')).toEqual(prView);
     expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/pulls'))?.body).toEqual({
       head: branch,
       base: 'develop',
-      title: 'SPEC-001: Fixture',
+      title: '001-fixture',
       body: 'Closes #10',
     });
-    await expect(delivery.createPullRequest('main', 'x', 't')).rejects.toThrow(/Invalid/);
+    await expect(delivery.createPullRequest('main', 'x')).rejects.toThrow(/Invalid/);
     expect(await delivery.findPullRequests(branch)).toEqual([prView]);
   });
 

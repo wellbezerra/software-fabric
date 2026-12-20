@@ -41,7 +41,7 @@ function remote(published: boolean) {
       head = sha;
     }),
     findPullRequests: vi.fn(async () => (pr?.state === 'open' ? [pr] : [])),
-    createPullRequest: vi.fn(async (_branch: string, body: string, _title: string) => {
+    createPullRequest: vi.fn(async (_branch: string, body: string) => {
       pr = { ...initial, body };
       return pr;
     }),
@@ -67,15 +67,10 @@ function remote(published: boolean) {
 
 test('reuses the same pull request and pushed ref on a second publication', async () => {
   const adapter = remote(false);
-  const titled = { ...input, title: 'SPEC-001: Fixture' };
-  await expect(publishSpec(titled, adapter)).resolves.toEqual(initial);
-  await expect(publishSpec(titled, adapter)).resolves.toEqual(initial);
+  await expect(publishSpec(input, adapter)).resolves.toEqual(initial);
+  await expect(publishSpec(input, adapter)).resolves.toEqual(initial);
   expect(adapter.push).toHaveBeenCalledExactlyOnceWith(input.branch, input.sha);
-  expect(adapter.createPullRequest).toHaveBeenCalledExactlyOnceWith(
-    input.branch,
-    'Closes #10',
-    'SPEC-001: Fixture',
-  );
+  expect(adapter.createPullRequest).toHaveBeenCalledExactlyOnceWith(input.branch, 'Closes #10');
 });
 
 test('requires trusted checks on the approved head before posting the merge gate', async () => {

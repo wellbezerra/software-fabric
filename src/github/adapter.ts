@@ -104,13 +104,13 @@ export class GitHubDelivery implements DeliveryTransport {
     return prs.map(normalize);
   }
 
-  async createPullRequest(branch: string, body: string, title: string) {
+  async createPullRequest(branch: string, body: string) {
     if (!isBranch(branch)) throw new Error('Invalid spec ref for publication');
     return normalize(
       await this.#client.request<RemotePullRequest>('POST', '/pulls', {
         head: branch,
         base: 'develop',
-        title,
+        title: branch.slice(5),
         body,
       }),
     );
