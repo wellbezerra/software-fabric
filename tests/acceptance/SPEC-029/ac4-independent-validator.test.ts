@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   blockedByValidation,
   cleanup,
   commitFiles,
+  type Fixture,
   ledgerBytes,
   MODELS_YAML,
   nextPacket,
@@ -16,8 +17,9 @@ import {
 
 const OPENAI_VALIDATOR = '    validator:\n      model: gpt-6-luna';
 
+// Fixtures made in beforeAll are removed only in afterAll, so they outlive the cases that use them.
 describe('SPEC-029 AC4: independent recovery validator', () => {
-  afterEach(cleanup);
+  afterAll(cleanup);
 
   it('AC4: a test recovery packet on the earlier validator model is refused and the ledger is unchanged; another rail then issues', async () => {
     const fx = await openFixture();
@@ -55,30 +57,62 @@ describe('SPEC-029 AC4: independent recovery validator', () => {
     expect(await ledgerBytes(fx.dir)).toEqual(bytes);
   }, 10_000);
 
-  it('AC4: a recovery result submitted with the earlier validator model is refused and the ledger is unchanged', async () => {
-    const fx = await openFixture();
-    await blockedByValidation(fx);
-    const issued = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
-    expect(issued.code, issued.stderr).toBe(0);
-    const packet = issued.packet as Packet;
-    await commitFiles(
-      fx.dir,
-      { [`tests/acceptance/${SPEC}/independent.test.ts`]: '// independent\n' },
-      `test(${SPEC}): independent acceptance`,
-    );
-    const bytes = await ledgerBytes(fx.dir);
+  // Blocked spec with an issued recovery packet and an independent acceptance commit. Each split
+  // case gets its own copy, because the accepted control changes the ledger.
+  describe('recovery result submitted with the earlier validator model', () => {
+    interface RecoveryState {
+      fx: Fixture;
+      packet: Packet;
+      bytes: Buffer;
+    }
 
-    await writeResult(fx.dir, packet, {
-      ...(await validatedBody(fx.dir)),
-      model: 'claude-haiku-5-5',
+    async function recoverySetup(): Promise<RecoveryState> {
+      const fx = await openFixture();
+      await blockedByValidation(fx);
+      const issued = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
+      expect(issued.code, issued.stderr).toBe(0);
+      await commitFiles(
+        fx.dir,
+        { [`tests/acceptance/${SPEC}/independent.test.ts`]: '// independent\n' },
+        `test(${SPEC}): independent acceptance`,
+      );
+      return {
+        fx,
+        packet: issued.packet as Packet,
+        bytes: await ledgerBytes(fx.dir),
+      };
+    }
+
+    describe('refusal', () => {
+      let state: RecoveryState;
+      beforeAll(async () => {
+        state = await recoverySetup();
+      }, 60_000);
+
+      it('AC4: a recovery result submitted with the earlier validator model is refused and the ledger is unchanged', async () => {
+        const { fx, packet, bytes } = state;
+        await writeResult(fx.dir, packet, {
+          ...(await validatedBody(fx.dir)),
+          model: 'claude-haiku-5-5',
+        });
+        const refused = await submit(fx);
+        expect(refused.code).toBe(1);
+        expect(await ledgerBytes(fx.dir)).toEqual(bytes);
+      }, 10_000);
     });
-    const refused = await submit(fx);
-    expect(refused.code).toBe(1);
-    expect(await ledgerBytes(fx.dir)).toEqual(bytes);
 
-    // Control: the same delivery with the packet's own model is accepted.
-    await writeResult(fx.dir, packet, await validatedBody(fx.dir));
-    const accepted = await submit(fx);
-    expect(accepted.code, accepted.stderr).toBe(0);
-  }, 10_000);
+    describe('control', () => {
+      let state: RecoveryState;
+      beforeAll(async () => {
+        state = await recoverySetup();
+      }, 60_000);
+
+      it('AC4: the same recovery result with the validator model of its packet is accepted', async () => {
+        const { fx, packet } = state;
+        await writeResult(fx.dir, packet, await validatedBody(fx.dir));
+        const accepted = await submit(fx);
+        expect(accepted.code, accepted.stderr).toBe(0);
+      }, 10_000);
+    });
+  });
 });
