@@ -1,5 +1,5 @@
 ---
-id: SPEC-032
+id: SPEC-034
 title: "Print the factory version"
 milestone: M3
 issue: 87
@@ -12,7 +12,7 @@ deferred_proofs: []
 budget: default
 ---
 
-# SPEC-032: Print the factory version
+# SPEC-034: Print the factory version
 
 ## Objective
 
@@ -20,7 +20,7 @@ budget: default
 
 ## Context
 
-M3, issue #87. It replaces SPEC-031, validated but blocked by a SPEC-017 acceptance case that failed inside drive worktrees (#107). Earlier attempts: SPEC-026 (#91), SPEC-027 (#93), SPEC-028 (#99) and SPEC-030 (#105). This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
+M3, issue #87. It replaces SPEC-032, validated and approved but unmergeable after develop moved under it (#120). Earlier attempts: SPEC-026 (#91), SPEC-027 (#93), SPEC-028 (#99), SPEC-030 (#105) and SPEC-031 (#107). This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
 
 ## Domain rules
 
@@ -47,7 +47,7 @@ M3, issue #87. It replaces SPEC-031, validated but blocked by a SPEC-017 accepta
 ## Expected files
 
 - `scripts/factory.ts`, `src/version/**`, `README.md`, `docs/*.md`
-- `tests/unit/version/**`, `tests/integration/version/**`, `tests/acceptance/SPEC-032/**` (validator only)
+- `tests/unit/version/**`, `tests/integration/version/**`, `tests/acceptance/SPEC-034/**` (validator only)
 
 ## Non-goals
 
