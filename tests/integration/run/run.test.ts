@@ -434,3 +434,18 @@ it('notes the quarantine when the launcher throws a non-Error value', async () =
   expect(existsSync(join(cwd, packet.result_path))).toBe(false);
   expect(readdirSync(join(cwd, '.factory/quarantine', spec))).toHaveLength(1);
 });
+
+it('refuses --pr misuse with exit 2 and starts no session', async () => {
+  const { calls, launcher } = fake(approveAndNext());
+  const bad = [
+    ['implementer', spec, '--tool', 'claude', '--pr', '7'],
+    ['validator', spec, '--tool', 'claude', '--pr', '7'],
+    ['pr-reviewer', spec, '--tool', 'claude', '--pr', '0'],
+    ['pr-reviewer', spec, '--tool', 'claude', '--pr', 'abc'],
+  ];
+  for (const a of bad)
+    await expect(runCommand(cwd, schemas, a, { launcher, env: env() })).rejects.toMatchObject({
+      exitCode: 2,
+    });
+  expect(calls).toHaveLength(0);
+});

@@ -103,3 +103,12 @@ it('adds a Recovery section only for a recovery packet', () => {
   expect(impl).toContain('do not change the acceptance suite');
   expect(impl).not.toContain('test bug');
 });
+
+it('adds the pull request line only when a number is given', () => {
+  const base = packet('pr-reviewer', []);
+  const plain = buildPrompt(base, resultFile, 'BODY');
+  expect(plain).not.toContain('Pull request:');
+  const withPr = buildPrompt(base, resultFile, 'BODY', 42);
+  expect(withPr).toContain('Pull request: #42');
+  expect(withPr.startsWith(plain)).toBe(true);
+});

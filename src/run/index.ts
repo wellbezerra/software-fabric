@@ -68,7 +68,7 @@ export type * from './types.ts';
 
 const ROLES: string[] = ['implementer', 'validator', 'pr-reviewer'];
 const USAGE =
-  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N]';
+  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] [--pr N (pr-reviewer only)]';
 const helperScript = fileURLToPath(new URL('../../scripts/otel-headers.ts', import.meta.url));
 
 /** Single-quotes a path for a POSIX shell, escaping embedded single quotes. */
@@ -89,7 +89,7 @@ function parseArgs(args: string[]) {
     const name = rest[i];
     const value = rest[i + 1];
     if (
-      (name !== '--tool' && name !== '--timeout-minutes') ||
+      (name !== '--tool' && name !== '--timeout-minutes' && name !== '--pr') ||
       values.has(name) ||
       !value ||
       value.startsWith('--')
@@ -103,9 +103,14 @@ function parseArgs(args: string[]) {
   const minutes = values.get('--timeout-minutes');
   if ((minutes !== undefined && !/^[1-9]\d*$/.test(minutes)) || Number(minutes) > 1440)
     throw usage('--timeout-minutes must be an integer from 1 to 1440');
+  const pr = values.get('--pr');
+  if (pr !== undefined && role !== 'pr-reviewer') throw usage('--pr applies only to pr-reviewer');
+  if (pr !== undefined && !/^[1-9]\d{0,9}$/.test(pr))
+    throw usage('--pr must be a positive integer');
   return {
     role: role as WorkRole,
     id,
+    pr: pr === undefined ? undefined : Number(pr),
     tool: tool as 'claude' | 'codex',
     minutes: minutes === undefined ? 60 : Number(minutes),
   };
@@ -249,7 +254,7 @@ export async function runCommand(
   args: string[],
   options: RunOptions = {},
 ): Promise<RunOutcome> {
-  const { role, id, tool, minutes } = parseArgs(args);
+  const { role, id, tool, minutes, pr } = parseArgs(args);
   const codex = tool === 'codex';
   const env = options.env ?? process.env;
   const now = options.now ?? (() => new Date());
@@ -315,7 +320,7 @@ export async function runCommand(
     const suffix = options.suffix ?? (() => randomBytes(2).toString('hex'));
     const named = (hex: string) => `${tip}-${stamp}-${hex}-${role}`;
     const base = named(suffix());
-    const prompt = buildPrompt(packet, resultFile, skill.body);
+    const prompt = buildPrompt(packet, resultFile, skill.body, pr);
     const headBefore = headOf(worktree);
     const ignoredBefore = snapshotIgnored(worktree);
     let spec: LaunchSpec;

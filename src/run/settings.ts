@@ -72,7 +72,12 @@ export function buildSettings(
  * Builds the prompt: the role skill body first, then the packet data (spec path, role, reads,
  * writes and result path).
  */
-export function buildPrompt(packet: Packet, resultFile: string, skillBody: string): string {
+export function buildPrompt(
+  packet: Packet,
+  resultFile: string,
+  skillBody: string,
+  pr?: number,
+): string {
   const list = (items: string[]) => (items.length > 0 ? items.map((i) => `- ${i}`) : ['- (none)']);
   const lines = [
     skillBody.trimEnd(),
@@ -87,6 +92,7 @@ export function buildPrompt(packet: Packet, resultFile: string, skillBody: strin
     `Result path: ${packet.result_path}`,
     `Write the result.v1 JSON to ${resultFile}`,
   ];
+  if (pr !== undefined) lines.push(`Pull request: #${pr}`);
   if (packet.recover) lines.push('', ...recoverySection(packet.recover, packet.spec));
   return lines.join('\n');
 }

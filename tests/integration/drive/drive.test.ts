@@ -384,3 +384,15 @@ it('uses the spec checkout as the session directory and still enforces the write
   expect(existsSync(join(fx.tree, '.factory/results', spec))).toBe(true);
   expect(states().at(-1)).toBe('implementing');
 });
+
+it('gives the pr-reviewer session the pull request number from publish', async () => {
+  fx.approve();
+  const { calls, launcher } = fakeLauncher();
+  const result = await drive([], { launcher, transport: fakeTransport(head) });
+  expect(result.exitCode).toBe(0);
+  const reviewer = calls.find((call) => call.role === 'pr-reviewer');
+  const prompt = reviewer?.args[reviewer.args.indexOf('-p') + 1] ?? reviewer?.args.at(-1) ?? '';
+  expect(prompt).toContain('Pull request: #7');
+  const others = calls.filter((call) => call.role !== 'pr-reviewer');
+  expect(others.every((call) => !call.args.join('\n').includes('Pull request:'))).toBe(true);
+});
