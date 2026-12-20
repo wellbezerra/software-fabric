@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { basename, dirname, isAbsolute } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   armedPacket,
@@ -44,7 +44,7 @@ describe('SPEC-016 Codex: rail binding and sandbox arguments', () => {
     expect(calls).toHaveLength(0);
   }, 10_000);
 
-  it('AC2: builds workspace-write, worktree, json, ephemeral and the result directory only', async () => {
+  it('AC2: builds workspace-write, worktree, json, ephemeral, the result directory and the worktree git dirs only', async () => {
     const { fx, packet } = await armedPacket('openai');
     const { calls, launcher } = fakeCodex(fx, packet, { stdout: codexStream([LAST_USAGE]) });
     const outcome = await attempt(fx, ['implementer', SPEC, '--tool', 'codex'], launcher);
@@ -58,9 +58,17 @@ describe('SPEC-016 Codex: rail binding and sandbox arguments', () => {
     expect(call?.cwd).toMatch(/\.factory[/\\]worktrees[/\\]SPEC-016$/);
     expect(args).toContain('--json');
     expect(args).toContain('--ephemeral');
-    expect(args.filter((arg) => arg === '--add-dir')).toHaveLength(1);
-    const addDir = valueAfter(args, '--add-dir') ?? '';
-    expect(addDir.endsWith(dirname(packet.result_path))).toBe(true);
+    const addDirs = args.flatMap((arg, index) =>
+      arg === '--add-dir' ? [args[index + 1] ?? ''] : [],
+    );
+    const resultDir = dirname(packet.result_path);
+    const resultDirs = addDirs.filter((dir) => dir.endsWith(resultDir));
+    expect(resultDirs).toHaveLength(1);
+    expect(new Set(addDirs).size).toBe(addDirs.length);
+    for (const dir of addDirs.filter((value) => !resultDirs.includes(value))) {
+      expect(isAbsolute(dir)).toBe(true);
+      expect(basename(dir) === '.git' || /[/\\]\.git[/\\]worktrees[/\\]/.test(dir)).toBe(true);
+    }
     expect(args).not.toContain('--settings');
     for (const forbidden of ['--dangerously-bypass-approvals-and-sandbox', '--cloud', '--remote']) {
       expect(args).not.toContain(forbidden);
