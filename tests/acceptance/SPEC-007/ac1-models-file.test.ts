@@ -6,7 +6,7 @@ const DECISION_43: Record<string, Record<string, string>> = {
   claude: {
     planner: 'claude-opus-5-5',
     implementer: 'claude-sonnet-5-5',
-    validator: 'claude-haiku-5-5',
+    validator: 'claude-opus-5-5',
     reviewer: 'claude-haiku-5-5',
     'pr-reviewer': 'claude-haiku-5-5',
   },
@@ -40,7 +40,9 @@ describe('AC1: the repository models file holds decision #43', () => {
   it('models get without --rail prints a decision #43 model for the default rail', () => {
     const run = runFactory(['models', 'get', 'validator']);
     expect(run.status).toBe(0);
-    expect(['claude-haiku-5-5', 'gpt-6-luna']).toContain(run.stdout.trim());
+    expect([DECISION_43.claude?.validator, DECISION_43.openai?.validator]).toContain(
+      run.stdout.trim(),
+    );
   }, 10000);
 
   it('a failing lookup in this file is a real error, not a crash', () => {

@@ -115,15 +115,19 @@ function acceptanceCommit(name: string) {
   return commit(dir);
 }
 
+const fixtureModels = readFileSync(join(root, 'models.yaml'), 'utf8').replace(
+  /(validator:\n {6}model: )claude-opus-5-5/,
+  '$1claude-haiku-5-5',
+);
+
 function setupRepo() {
   cwd = mkdtempSync(join(tmpdir(), 'factory-recover-'));
   mkdirSync(join(cwd, 'docs/specs'), { recursive: true });
-  for (const file of [
-    'docs/specs/TEMPLATE.md',
-    'docs/specs/SPEC-009-workflow-cli.md',
-    'models.yaml',
-  ])
+  for (const file of ['docs/specs/TEMPLATE.md', 'docs/specs/SPEC-009-workflow-cli.md'])
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
+  // Escalation mechanics need a validator that differs from tiers.large, so the fixture
+  // keeps the earlier haiku validator instead of the repository's (decision #43).
+  writeFileSync(join(cwd, 'models.yaml'), fixtureModels);
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
   writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   writeFileSync(
