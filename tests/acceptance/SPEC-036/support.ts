@@ -139,6 +139,14 @@ export class Fixture {
     for (const p of ['schemas', 'models.yaml', 'docs/specs/TEMPLATE.md']) {
       cpSync(join(repoRoot, p), join(this.dir, p), { recursive: true });
     }
+    // A validator below the top tier, so a recovery round can escalate to a different model.
+    const models = this.read('models.yaml');
+    const lowered = models.replace(
+      /( {4}validator:\n {6}model: )claude-opus-5-5/,
+      '$1claude-haiku-5-5',
+    );
+    if (lowered === models) throw new Error('fixture: claude validator model not found');
+    this.write('models.yaml', lowered);
   }
 
   cleanup(): void {
