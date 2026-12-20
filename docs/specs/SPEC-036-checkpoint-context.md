@@ -1,5 +1,5 @@
 ---
-id: SPEC-019
+id: SPEC-036
 title: "Checkpoint per transition and selective factory context"
 milestone: M4
 issue: 25
@@ -12,7 +12,7 @@ deferred_proofs: []
 budget: default
 ---
 
-# SPEC-019: Checkpoint per transition and selective factory context
+# SPEC-036: Checkpoint per transition and selective factory context
 
 ## Objective
 
@@ -20,7 +20,7 @@ Let any tool resume one spec from a verified, compact snapshot of its latest fac
 
 ## Context
 
-M4, issue #25. The ledger remains authoritative. A checkpoint is a disposable projection. A tool should be able to request only the state it needs without parsing history or accessing a memory server.
+M4, issue #25. It replaces SPEC-019, validated in round 2 (0726a62) and then sent back by the independent PR review for AC5; drive stops before a third round. It starts from that implementation (branch `spec/019-checkpoint-context`), so this delivery is the AC5 correction and a fresh blind validation. The ledger remains authoritative. A checkpoint is a disposable projection. A tool should be able to request only the state it needs without parsing history or accessing a memory server.
 
 ## Domain rules
 
@@ -68,7 +68,7 @@ M4, issue #25. The ledger remains authoritative. A checkpoint is a disposable pr
 
 - Given a factory checkpoint in a spec checkout
 - When drive and gate checks run or an agent attempts to submit a checkpoint change
-- Then generated state permits progress while agent writes and unrelated dirty files are refused
+- Then a generated checkpoint that matches the verified ledger permits progress, while agent writes, a checkpoint whose values differ from the verified ledger and unrelated dirty files are refused
 - layer: integration
 - proof: exercise checkout, hook, submit and gate boundaries in isolated Git fixtures
 
@@ -89,7 +89,7 @@ M4, issue #25. The ledger remains authoritative. A checkpoint is a disposable pr
 
 - `schemas/checkpoint.v1.json`, `scripts/factory.ts`, `src/checkpoint/**`, `src/contracts/**`, `src/ledger/**`
 - `src/workflow/**`, `src/drive/**`, `src/hooks/**`, `scripts/hooks/pre-commit.ts`, `src/run/**`
-- `tests/unit/**`, `tests/integration/**`, `tests/acceptance/SPEC-019/**` (validator only for acceptance)
+- `tests/unit/**`, `tests/integration/**`, `tests/acceptance/SPEC-036/**` (validator only for acceptance)
 - `docs/contracts.md`, `docs/workflow.md`, `docs/drive.md`, `README.md`
 
 ## Non-goals
