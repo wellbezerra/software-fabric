@@ -66,7 +66,8 @@ A spec is done only when all of these hold:
 5. A new flag starts off, and both of its states are tested.
 6. Coverage did not drop (from M5).
 7. Cost stayed within the spec's ceiling, measured in LangWatch.
-8. The ledger is complete in the PR, and the orchestrator merged it into `develop`.
+8. The factory verified the spec's complete ledger at merge, and the orchestrator merged the PR
+   into `develop`. The ledger stays local to the factory and is never part of the PR.
 9. No open bug is linked to the spec's scope (R-28).
 
 ## Roles
