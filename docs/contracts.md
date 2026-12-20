@@ -27,6 +27,10 @@ A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by 
 
 `node scripts/factory.ts check [<file>...]` (`npm run check:specs`) checks the given files, or every `docs/specs/SPEC-*.md` when none is given. It prints one `<file>[:<line>] <message>` line per problem; exit 0 clean, 1 problems, 2 usage or unreadable file. `gate:fast` runs it after `check:docs`.
 
+## Version
+
+`node scripts/factory.ts version` prints the `name` and `version` of the repository `package.json` as one JSON line, `{"name":"<name>","version":"<version>"}`. It works armed or disarmed and writes nothing. An extra argument exits 2 with a line naming it and `usage: factory.ts version`; an unreadable `package.json`, or one without a string `name` and `version`, exits 1 naming the problem.
+
 ## Models
 
 `models.yaml` holds the model of every role (`planner`, `implementer`, `validator`, `reviewer`, `pr-reviewer`) for each rail, `claude` and `openai`, with optional `effort` and `fallbacks`. It also holds the `small`, `mid` and `large` tiers and the tier of each task. `schemas/models.v1.json` checks its shape and refuses unknown keys. `default_rail` picks the rail when none is given.
