@@ -42,26 +42,31 @@ function result(name: string, role: string, model: string, extra: object = {}) {
 }
 
 describe('models check and get', () => {
-  it('accepts the repository file and prints decision #43', () => {
+  it('accepts the repository file', () => {
     const c = factory(root, 'models', 'check');
     expect([c.code, c.out, c.err]).toEqual([0, '', '']);
-    const expected: Record<string, string[]> = {
-      claude: [
-        'claude-opus-5-5',
-        'claude-sonnet-5-5',
-        'claude-haiku-5-5',
-        'claude-haiku-5-5',
-        'claude-haiku-5-5',
-      ],
-      openai: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna'],
-    };
-    const roles = ['planner', 'implementer', 'validator', 'reviewer', 'pr-reviewer'];
-    for (const [rail, models] of Object.entries(expected)) {
-      roles.forEach((role, i) => {
-        const g = factory(root, 'models', 'get', role, '--rail', rail);
-        expect([g.code, g.out.trim()]).toEqual([0, models[i]]);
-      });
-    }
+  });
+
+  const roles = ['planner', 'implementer', 'validator', 'reviewer', 'pr-reviewer'];
+  const expected: Record<string, string[]> = {
+    claude: [
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+      'claude-haiku-5-5',
+      'claude-haiku-5-5',
+      'claude-haiku-5-5',
+    ],
+    openai: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-6-luna', 'gpt-6-luna'],
+  };
+
+  it.each(
+    Object.keys(expected).flatMap((rail) => roles.map((role, i) => [rail, role, i] as const)),
+  )('prints decision #43 for the %s rail and role %s', (rail, role, i) => {
+    const g = factory(root, 'models', 'get', role, '--rail', rail);
+    expect([g.code, g.out.trim()]).toEqual([0, expected[rail]?.[i]]);
+  });
+
+  it('defaults to the claude rail', () => {
     expect(factory(root, 'models', 'get', 'planner').out.trim()).toBe('claude-opus-5-5');
   });
 
