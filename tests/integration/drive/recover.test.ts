@@ -199,10 +199,13 @@ it('refuses --recover on a budget block before any step line', async () => {
   expect(second.calls).toEqual([]);
 });
 
-it('SPEC-033 AC3 drive --recover test --escalate refuses on the repository Claude rail', async () => {
+it('SPEC-033 AC2 drive --recover test --escalate refuses on the repository Claude rail', async () => {
   await blockedByValidation();
   const { calls, launcher } = fakeLauncher();
-  const run = await drive(['--recover', 'test', '--escalate'], { launcher });
+  const run = await drive(['--recover', 'test', '--escalate'], {
+    launcher,
+    transport: fakeTransport(head),
+  });
   expect(run.exitCode).toBe(1);
   expect(calls).toEqual([]);
   expect(run.stderr).toContain('claude-opus-5-5');
