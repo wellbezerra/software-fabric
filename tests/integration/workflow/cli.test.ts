@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { transition, verifyHistory } from '../../../src/ledger/index.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -89,11 +89,10 @@ function setupRepo() {
   commit('.');
 }
 
-beforeEach(setupRepo);
-
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 it('keeps the original draft when another slug uses the same ID', () => {
+  setupRepo();
   const args = ['--title', 'New workflow fixture', '--milestone', 'M2', '--issue', '99'];
   const id = 'SPEC-999';
   const created = factory('new', id, 'initial-draft', ...args);
@@ -112,6 +111,7 @@ it('keeps the original draft when another slug uses the same ID', () => {
 });
 
 it('reuses an assignment and refuses a mismatched model before running the gate', () => {
+  setupRepo();
   approve();
   const packet = next();
   expect(next()).toEqual(packet);
@@ -170,23 +170,25 @@ const templates: Record<'validating' | 'reviewing', string> = { validating: '', 
 let acceptanceSha = '';
 
 beforeAll(() => {
+  // Each directory is tracked as soon as it exists, so a failing build is still cleaned up.
   setupRepo();
-  implement();
   templates.validating = cwd;
+  implement();
   setupRepo();
+  templates.reviewing = cwd;
   implement();
   const built = validate();
   expect(built.validation.status, built.validation.stderr).toBe(0);
   acceptanceSha = built.sha;
-  templates.reviewing = cwd;
 }, 60_000);
 
 afterAll(() => {
-  for (const path of Object.values(templates)) rmSync(path, { recursive: true, force: true });
+  for (const path of Object.values(templates))
+    if (path) rmSync(path, { recursive: true, force: true });
 });
 
 function fromTemplate(key: keyof typeof templates) {
-  rmSync(cwd, { recursive: true, force: true });
+  cwd = mkdtempSync(join(tmpdir(), 'factory-workflow-'));
   cpSync(templates[key], cwd, { recursive: true });
 }
 

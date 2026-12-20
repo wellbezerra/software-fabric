@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { recoverTransition, transition, verifyHistory } from '../../../src/ledger/index.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -162,8 +162,8 @@ beforeAll(() => {
   ];
   for (const [key, build] of builds) {
     setupRepo();
+    templates.set(key, cwd); // tracked before the build, so a failing build is still cleaned up
     build();
-    templates.set(key, cwd);
   }
 }, 120_000);
 
@@ -174,15 +174,13 @@ afterAll(() => {
 function fromTemplate(key: string) {
   const source = templates.get(key);
   if (!source) throw new Error(`missing template ${key}`);
-  rmSync(cwd, { recursive: true, force: true });
+  cwd = mkdtempSync(join(tmpdir(), 'factory-recover-'));
   cpSync(source, cwd, { recursive: true });
 }
 
 const validating = () => fromTemplate('validating');
 const blockedByValidation = (failure?: 'test' | 'implementation') =>
   fromTemplate(failure ? `blocked-${failure}` : 'blocked');
-
-beforeEach(setupRepo);
 
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 

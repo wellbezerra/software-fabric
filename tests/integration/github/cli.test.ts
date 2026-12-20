@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadSchemas } from '../../../src/contracts/index.ts';
 import type { DeliveryTransport, PullRequest } from '../../../src/github/index.ts';
 import { transition, verifyHistory } from '../../../src/ledger/index.ts';
@@ -159,27 +159,28 @@ function setupRepo() {
 }
 
 // The awaiting_merge fixture takes many CLI spawns, so it is built once and copied per case.
-let template: string;
+let template = '';
 
 beforeAll(() => {
   setupRepo();
+  template = cwd; // tracked before the build, so a failing build is still cleaned up
   buildAwaitingMerge(7);
-  template = cwd;
 }, 60_000);
 
-afterAll(() => rmSync(template, { recursive: true, force: true }));
+afterAll(() => {
+  if (template) rmSync(template, { recursive: true, force: true });
+});
 
-function toAwaitingMerge(_pr = 7) {
-  rmSync(cwd, { recursive: true, force: true });
+function toAwaitingMerge() {
+  cwd = mkdtempSync(join(tmpdir(), 'factory-delivery-'));
   cpSync(template, cwd, { recursive: true });
 }
-
-beforeEach(setupRepo);
 
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 describe('delivery CLI refusals', () => {
   it('exits 2 with usage on invalid arguments', () => {
+    setupRepo();
     for (const args of [['publish'], ['merge', 'bad'], ['publish', 'SPEC-009', 'extra']]) {
       const result = factory(args, { GITHUB_APP_TOKEN: launcherValue });
       expect(result.status).toBe(2);
@@ -189,6 +190,7 @@ describe('delivery CLI refusals', () => {
   });
 
   it('exits 1 when the factory is disarmed', () => {
+    setupRepo();
     writeFileSync(join(cwd, 'factory.yaml'), 'armed: false\n');
     const result = factory(['publish', spec], { GITHUB_APP_TOKEN: launcherValue });
     expect(result.status).toBe(1);
@@ -197,6 +199,7 @@ describe('delivery CLI refusals', () => {
   });
 
   it('exits 1 when origin differs from the configured repository', () => {
+    setupRepo();
     git('remote', 'set-url', 'origin', 'https://github.com/evil/widgets.git');
     const result = factory(['merge', spec], { GITHUB_APP_TOKEN: launcherValue });
     expect(result.status).toBe(1);
@@ -205,6 +208,7 @@ describe('delivery CLI refusals', () => {
   });
 
   it('exits 1 when the GitHub configuration is missing', () => {
+    setupRepo();
     writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
     const result = factory(['publish', spec]);
     expect(result.status).toBe(1);
@@ -230,7 +234,7 @@ describe('delivery CLI refusals', () => {
 
 describe('merge ledger recording', () => {
   it('binds the reviewer pr to awaiting_merge', () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     expect(verifyHistory(cwd, spec).events.at(-1)).toMatchObject({
       to: 'awaiting_merge',
       verdict: 'APPROVED',
@@ -239,7 +243,7 @@ describe('merge ledger recording', () => {
   });
 
   it('records merged with pr and merge_sha only after remote verification', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const head = git('rev-parse', 'HEAD');
     const { transport } = fakeTransport(head);
     transport.verifyMerge.mockImplementationOnce(async () => {
@@ -262,7 +266,7 @@ describe('merge ledger recording', () => {
   });
 
   it('does not record merged when verification fails', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const { transport } = fakeTransport(git('rev-parse', 'HEAD'));
     transport.verifyMerge.mockResolvedValue(false);
     await expect(deliveryCommand(cwd, schemas, 'merge', [spec], transport, 'tok')).rejects.toThrow(
@@ -272,7 +276,7 @@ describe('merge ledger recording', () => {
   });
 
   it('reconciles an already merged remote without merging again', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const { transport, mergeRemotely } = fakeTransport(git('rev-parse', 'HEAD'));
     mergeRemotely();
     const result = await deliveryCommand(cwd, schemas, 'merge', [spec], transport, 'tok');
@@ -289,7 +293,7 @@ describe('merge ledger recording', () => {
   });
 
   it('refuses a recorded merge that the remote disagrees with', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const { transport, mergeRemotely } = fakeTransport(git('rev-parse', 'HEAD'));
     mergeRemotely();
     await deliveryCommand(cwd, schemas, 'merge', [spec], transport, 'tok');
@@ -301,7 +305,7 @@ describe('merge ledger recording', () => {
   });
 
   it('refuses a changed head without posting the gate or merging', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const { transport } = fakeTransport('c'.repeat(40));
     await expect(
       deliveryCommand(cwd, schemas, 'merge', [spec], transport, 'tok'),
@@ -312,7 +316,7 @@ describe('merge ledger recording', () => {
   });
 
   it('publishes through the injected transport and reports the pull request', async () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const head = git('rev-parse', 'HEAD');
     const { transport } = fakeTransport(head);
     const result = await deliveryCommand(cwd, schemas, 'publish', [spec], transport, 'tok');
@@ -321,7 +325,7 @@ describe('merge ledger recording', () => {
   });
 
   it('evidenceProblem rejects merged events without matching pr and merge_sha', () => {
-    toAwaitingMerge(7);
+    toAwaitingMerge();
     const events = verifyHistory(cwd, spec).events;
     const last = events.at(-1);
     const validated = events.findLast((event) => event.gate === 'gate:full');
