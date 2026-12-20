@@ -27,8 +27,9 @@ because the implementer already uses that model.
 ## Consequences
 
 - Validation costs more per round, and fewer rounds are lost to the validator's own mistakes.
-- On the Claude rail `--recover test --escalate` is refused, because the large tier equals the
-  validator model and SPEC-029 requires the recovery validator to differ from every earlier
-  validator. A test recovery uses `--recover test` alone, which starts a fresh validator on the same
-  model, or another rail.
+- SPEC-029 requires a recovery validator to differ from every earlier validator. On the Claude rail
+  the validator and the large tier are both `claude-opus-5-5`, so `--recover test` and
+  `--recover test --escalate` are both refused, and the openai rail cannot run gates on Linux
+  (#105). Until SPEC-038 lets a test recovery run on an independent tier, a test-class block on the
+  Claude rail is resolved only by a replacement spec.
 - SPEC-007 records the new content of decision #43, and its acceptance tests check it.
