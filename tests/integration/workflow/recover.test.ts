@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -375,4 +383,90 @@ it('AC7 exits 2 for an unknown class or a missing value', () => {
     expect(result.stderr).toContain('--recover');
     expect(ledger()).toBe(before);
   }
+});
+
+const large = 'claude-opus-5-5';
+const packets = () => readdirSync(join(cwd, '.factory/packets', spec)).sort();
+
+it('SPEC-033 AC1 escalates a test recovery to the large model and submits it normally', () => {
+  blockedByValidation();
+  const packet = next('--recover', 'test', '--escalate');
+  expect(packet).toMatchObject({
+    role: 'validator',
+    recover: 'test',
+    model: large,
+    escalated: true,
+    rail: 'claude',
+    writes: [`${dir}/**`],
+  });
+  expect(next('--recover', 'test', '--escalate')).toEqual(packet);
+  const sha = acceptanceCommit('fixed.ts');
+  writeResult(packet, validated);
+  const done = factory('submit', spec);
+  expect(done.status, done.stderr).toBe(0);
+  const [recovery, outcome] = events().slice(-2);
+  expect(recovery).toMatchObject({ from: 'blocked', to: 'validating', failure: 'test', sha });
+  expect(outcome).toMatchObject({ to: 'reviewing', model: large });
+});
+
+it('SPEC-033 keeps the normal validator model without --escalate', () => {
+  blockedByValidation();
+  const packet = next('--recover', 'test', '--rail', 'openai');
+  expect(packet.model).not.toBe(large);
+  expect(packet).not.toHaveProperty('escalated');
+});
+
+it('SPEC-033 escalates on the selected rail', () => {
+  blockedByValidation();
+  const packet = next('--recover', 'test', '--escalate', '--rail', 'openai');
+  expect(packet).toMatchObject({ rail: 'openai', model: 'gpt-6.2-astra', escalated: true });
+});
+
+it('SPEC-033 AC2 refuses a large model used by the implementer or an earlier validator', () => {
+  blockedByValidation();
+  for (const used of ['claude-sonnet-5-5', 'claude-haiku-5-5']) {
+    const path = join(cwd, 'models.yaml');
+    const text = readFileSync(path, 'utf8');
+    writeFileSync(path, text.replace(`large: ${large}`, `large: ${used}`));
+    const before = ledger();
+    const directory = existsSync(join(cwd, '.factory/packets', spec)) ? packets() : [];
+    const refused = factory('next', spec, '--recover', 'test', '--escalate');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(used);
+    expect(ledger()).toBe(before);
+    expect(existsSync(join(cwd, '.factory/packets', spec)) ? packets() : []).toEqual(directory);
+    writeFileSync(path, text);
+  }
+});
+
+it('SPEC-033 refuses --escalate without --recover test with exit 2', () => {
+  blockedByValidation();
+  const before = ledger();
+  for (const args of [
+    ['--escalate'],
+    ['--recover', 'implementation', '--escalate'],
+    ['--escalate', '--recover', 'implementation'],
+  ]) {
+    const refused = factory('next', spec, ...args);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain('--escalate');
+  }
+  expect(ledger()).toBe(before);
+});
+
+it('SPEC-033 never reuses a stored packet with a different model', () => {
+  blockedByValidation();
+  const stored = next('--recover', 'test', '--rail', 'openai');
+  const refused = factory('next', spec, '--recover', 'test', '--escalate');
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain('conflicting');
+  expect(next('--recover', 'test')).toEqual(stored);
+});
+
+it('SPEC-033 rejects a result with another model than the escalated packet', () => {
+  blockedByValidation();
+  const packet = next('--recover', 'test', '--escalate');
+  acceptanceCommit('fixed.ts');
+  writeResult({ ...packet, model: 'claude-haiku-5-5' }, validated);
+  expect(factory('submit', spec).status).toBe(1);
 });

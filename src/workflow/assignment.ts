@@ -24,6 +24,8 @@ export interface Packet {
   result_path: string;
   /** Set on a recovery assignment of a blocked spec. */
   recover?: Recovery;
+  /** Set when a test recovery uses the rail's large tier model (SPEC-033). */
+  escalated?: boolean;
 }
 
 export function roleFor(event: LedgerEvent, recover?: Recovery): WorkRole {
@@ -54,16 +56,24 @@ export function recoveryProblem(event: LedgerEvent, recover: Recovery): string |
 }
 
 /** The recovery class stored on the assignment at this tip, if any. */
-function storedRecovery(root: string, spec: string, tip: string): Recovery | undefined {
+function storedRecovery(
+  root: string,
+  spec: string,
+  tip: string,
+): { recover?: Recovery; escalated: boolean } {
   try {
     const value = JSON.parse(readFileSync(packetPath(root, spec, tip), 'utf8')) as {
       recover?: unknown;
+      escalated?: unknown;
     };
-    return value.recover === 'test' || value.recover === 'implementation'
-      ? value.recover
-      : undefined;
+    return {
+      ...(value.recover === 'test' || value.recover === 'implementation'
+        ? { recover: value.recover }
+        : {}),
+      escalated: value.escalated === true,
+    };
   } catch {
-    return undefined;
+    return { escalated: false };
   }
 }
 
@@ -76,9 +86,14 @@ export function makePacket(
   sha: string,
   rail?: Rail,
   recoverClass?: Recovery,
+  escalateRequested = false,
 ): Packet {
-  const recover =
-    recoverClass ?? (event.to === 'blocked' ? storedRecovery(root, event.spec, tip) : undefined);
+  const stored =
+    recoverClass === undefined && event.to === 'blocked'
+      ? storedRecovery(root, event.spec, tip)
+      : undefined;
+  const recover = recoverClass ?? stored?.recover;
+  const escalate = escalateRequested || (stored?.escalated ?? false);
   if (recover) {
     const problem = recoveryProblem(event, recover);
     if (problem) throw new LedgerError(problem);
@@ -88,7 +103,13 @@ export function makePacket(
   const { doc, problems } = checkModelsText(schemas, path, read(path));
   if (!doc || problems.length > 0) throw new LedgerError(problems.join('\n'));
   const selected = rail ?? doc.default_rail;
-  const model = getModel(doc, role, selected);
+  if (escalate && recover !== 'test')
+    throw new LedgerError('--escalate requires --recover test', 2);
+  const tiers = Object.hasOwn(doc.rails, selected)
+    ? (doc.rails[selected] as unknown as { tiers?: { large?: unknown } }).tiers
+    : undefined;
+  const large = typeof tiers?.large === 'string' ? tiers.large : null;
+  const model = escalate ? large : getModel(doc, role, selected);
   if (!model || (selected !== 'claude' && selected !== 'openai'))
     throw new LedgerError('unknown model rail', 2);
   const readable =
@@ -118,6 +139,7 @@ export function makePacket(
           : [],
     result_path: `.factory/results/${event.spec}/${tip}.json`,
     ...(recover ? { recover } : {}),
+    ...(escalate ? { escalated: true } : {}),
   };
   if (!schemas.get('packet.v1')?.(packet)) throw new LedgerError('invalid assignment packet');
   return packet;

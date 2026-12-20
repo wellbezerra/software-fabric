@@ -102,7 +102,14 @@ export function requireApprovedScope(
     throw new LedgerError('current spec does not match the approved scope');
 }
 
-function next(root: string, schemas: SchemaSet, id: string, rail?: Rail, recover?: Recovery) {
+function next(
+  root: string,
+  schemas: SchemaSet,
+  id: string,
+  rail?: Rail,
+  recover?: Recovery,
+  escalate = false,
+) {
   const spec = readSpec(root, schemas, id);
   let { events, tip, last } = snapshot(root, id);
   requireApprovedScope(events, spec.digest);
@@ -116,7 +123,17 @@ function next(root: string, schemas: SchemaSet, id: string, rail?: Rail, recover
 
   let path = packetPath(root, id, tip);
   const existing = exists(path) ? loadPacket(schemas, path) : undefined;
-  const packet = makePacket(root, schemas, spec, last, tip, sha, rail ?? existing?.rail, recover);
+  const packet = makePacket(
+    root,
+    schemas,
+    spec,
+    last,
+    tip,
+    sha,
+    rail ?? existing?.rail,
+    recover,
+    escalate,
+  );
   requireIndependent(events, packet, recover);
   if (existing) {
     if (last.to === 'approved') throw new LedgerError('conflicting assignment on approval');
@@ -169,7 +186,17 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
   const role = roleFor(last, recover);
   checkPacket(
     packet,
-    makePacket(root, schemas, spec, last, tip, packet.base_sha, packet.rail, recover),
+    makePacket(
+      root,
+      schemas,
+      spec,
+      last,
+      tip,
+      packet.base_sha,
+      packet.rail,
+      recover,
+      packet.escalated === true,
+    ),
   );
   if (failure && role !== 'validator')
     throw new LedgerError('--failure requires a validator result', 2);
@@ -284,14 +311,20 @@ export function workflow(root: string, schemas: SchemaSet, command: Command, arg
     return { data: status(root, id), exitCode: 0 };
   }
   if (command === 'next') {
-    const values = options(rest, ['--rail', '--recover']);
+    const escalate = rest.includes('--escalate');
+    const values = options(
+      rest.filter((arg) => arg !== '--escalate'),
+      ['--rail', '--recover'],
+    );
     const rail = values.get('--rail');
     if (rail !== undefined && rail !== 'claude' && rail !== 'openai')
       throw new LedgerError('--rail must be claude or openai', 2);
     const recover = values.get('--recover');
     if (recover !== undefined && recover !== 'test' && recover !== 'implementation')
       throw new LedgerError('--recover must be test or implementation', 2);
-    return { data: next(root, schemas, id, rail, recover), exitCode: 0 };
+    if (escalate && recover !== 'test')
+      throw new LedgerError('--escalate requires --recover test', 2);
+    return { data: next(root, schemas, id, rail, recover, escalate), exitCode: 0 };
   }
   const failure = options(rest, ['--failure']).get('--failure');
   if (failure !== undefined && failure !== 'implementation' && failure !== 'test')

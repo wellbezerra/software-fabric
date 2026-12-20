@@ -86,7 +86,7 @@ export async function driveCommand(
   args: string[],
   options: DriveOptions = {},
 ): Promise<DriveOutcome> {
-  const { id, rails, recover } = parseDriveArgs(args);
+  const { id, rails, recover, escalate } = parseDriveArgs(args);
   const out = options.stdout ?? ((text: string) => void process.stdout.write(text));
   const err = options.stderr ?? ((text: string) => void console.error(text));
   const sync =
@@ -184,6 +184,7 @@ export async function driveCommand(
             const packet = workflow(wt, schemas, 'next', [
               id,
               ...(recoveryStep && recover ? ['--recover', recover] : []),
+              ...(recoveryStep && escalate ? ['--escalate'] : []),
               ...(rail ? ['--rail', rail] : []),
             ]).data as Packet;
             const tool = packet.rail === 'openai' ? 'codex' : 'claude';
