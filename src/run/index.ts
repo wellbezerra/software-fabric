@@ -68,7 +68,7 @@ export type * from './types.ts';
 
 const ROLES: string[] = ['implementer', 'validator', 'pr-reviewer'];
 const USAGE =
-  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] [--pr N (pr-reviewer only, required)]';
+  'usage: factory run <implementer|validator|pr-reviewer> SPEC-NNN --tool <claude|codex> [--timeout-minutes N] [--pr N (pr-reviewer only)]';
 const helperScript = fileURLToPath(new URL('../../scripts/otel-headers.ts', import.meta.url));
 
 /** Single-quotes a path for a POSIX shell, escaping embedded single quotes. */
@@ -105,7 +105,6 @@ function parseArgs(args: string[]) {
     throw usage('--timeout-minutes must be an integer from 1 to 1440');
   const pr = values.get('--pr');
   if (pr !== undefined && role !== 'pr-reviewer') throw usage('--pr applies only to pr-reviewer');
-  if (role === 'pr-reviewer' && pr === undefined) throw usage('missing --pr');
   if (pr !== undefined && !/^[1-9]\d{0,9}$/.test(pr))
     throw usage('--pr must be a positive integer');
   return {

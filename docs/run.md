@@ -25,7 +25,7 @@ ledger only to block on the cost ceiling.
 - Process group: when the session ends (exit, error or timeout) the factory kills the whole process group
   (SIGKILL, ignoring ESRCH) before any check, so a background child cannot write afterwards. A process that
   escapes its group with `setsid` is a residual risk, mitigated by the tool sandbox.
-- Pull request: `pr-reviewer` requires `--pr N` (a positive integer) and the prompt gets a `Pull request: #N` line, because `result.v1` needs `pr` and the session cannot call `gh`; without it, or with `--pr` for another role, the command exits 2 and starts no session. `factory drive` passes the number returned by `publish`.
+- Pull request: `pr-reviewer` accepts `--pr N` (a positive integer) and the prompt then gets a `Pull request: #N` line, because `result.v1` needs `pr` and the session cannot call `gh`; without it the prompt has no such line. `--pr` for another role, or an invalid value, exits 2 and starts no session. `factory drive` passes the number returned by `publish`.
 - Timeout: 60 min, or `--timeout-minutes 1..1440`; the process tree is killed.
 - Record: `.factory/runs/SPEC-NNN/<run>.json`, `<run>` = `<tip>-<start UTC YYYYMMDDTHHMMSSZ>-<4 hex>-<role>`, one per run, never overwritten (`run-record.v1`; on a name collision the write retries with a fresh suffix, up to 8 times, then fails loudly; the cost is reported in the error message but not recorded) with times, `exit_status`, `outcome`, `failure`,
   `session_id`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `cost_usd`, `last_message` (Codex: the last `agent_message` text, at most 2000 characters, else null), `write_violations`, `skill`,

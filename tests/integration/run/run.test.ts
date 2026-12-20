@@ -438,7 +438,6 @@ it('notes the quarantine when the launcher throws a non-Error value', async () =
 it('refuses --pr misuse with exit 2 and starts no session', async () => {
   const { calls, launcher } = fake(approveAndNext());
   const bad = [
-    ['pr-reviewer', spec, '--tool', 'claude'],
     ['implementer', spec, '--tool', 'claude', '--pr', '7'],
     ['validator', spec, '--tool', 'claude', '--pr', '7'],
     ['pr-reviewer', spec, '--tool', 'claude', '--pr', '0'],
@@ -448,8 +447,5 @@ it('refuses --pr misuse with exit 2 and starts no session', async () => {
     await expect(runCommand(cwd, schemas, a, { launcher, env: env() })).rejects.toMatchObject({
       exitCode: 2,
     });
-  await expect(
-    runCommand(cwd, schemas, bad[0] as string[], { launcher, env: env() }),
-  ).rejects.toThrow('missing --pr');
   expect(calls).toHaveLength(0);
 });
