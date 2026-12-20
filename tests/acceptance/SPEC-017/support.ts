@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -67,7 +67,7 @@ export async function repoCopy(): Promise<string> {
   cases.push(dir);
   await cp(repo, dir, {
     recursive: true,
-    filter: (src) => !/[\\/](\.git|\.factory|node_modules)([\\/]|$)/.test(src),
+    filter: (src) => !/(^|[\\/])(\.git|\.factory|node_modules)([\\/]|$)/.test(relative(repo, src)),
   });
   await symlink(join(repo, 'node_modules'), join(dir, 'node_modules'));
   return dir;
