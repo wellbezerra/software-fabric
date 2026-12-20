@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://software-fabric.local/schemas/checkpoint.v1.json",
+  "title": "Checkpoint v1 (docs/checkpoints/SPEC-NNN.json), a disposable projection of the ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "spec", "issue", "state", "tip", "round", "ts"],
+  "properties": {
+    "schema": {
+      "const": "checkpoint.v1"
+    },
+    "spec": {
+      "type": "string",
+      "pattern": "^SPEC-\\d{3}$"
+    },
+    "issue": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "approved",
+        "implementing",
+        "validating",
+        "reviewing",
+        "awaiting_merge",
+        "merged",
+        "blocked"
+      ]
+    },
+    "tip": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "round": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

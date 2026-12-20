@@ -53,7 +53,10 @@ export function makeFixture(): Fixture {
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
   cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\nignored.out\n');
+  writeFileSync(
+    join(cwd, '.gitignore'),
+    '/.factory/\n/docs/ledger/\n/docs/checkpoints/\nignored.out\n',
+  );
   git(cwd, 'init', '-q', '-b', 'fixture');
   gitCommit(cwd, 'fixture');
   const keyFile = join(cwd, 'outside-key');

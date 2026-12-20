@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { checkpointPath } from '../checkpoint/index.ts';
 import type { SchemaSet } from '../contracts/index.ts';
 import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
@@ -52,7 +53,7 @@ function savedResult(root: string, schemas: SchemaSet, id: string): Packet | nul
 
 /**
  * Refuses to submit a saved result when the spec checkout is dirty: any tracked change or untracked
- * file other than the ledger. Gitignored files (`.factory/`, dependencies) do not count.
+ * file other than the ledger and its generated checkpoint. Gitignored files (`.factory/`, dependencies) do not count.
  */
 function refuseDirtyResume(root: string, id: string): void {
   const refuse = (why: string): never => {
@@ -69,7 +70,7 @@ function refuseDirtyResume(root: string, id: string): void {
     .split('\n')
     .filter(Boolean)
     .map((line) => line.slice(3))
-    .filter((path) => path !== ledger);
+    .filter((path) => path !== ledger && path !== checkpointPath(id));
   if (dirty.length > 0)
     refuse(`the spec checkout has uncommitted or untracked changes: ${dirty.join(', ')}`);
 }

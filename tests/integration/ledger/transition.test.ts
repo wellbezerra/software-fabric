@@ -101,7 +101,7 @@ beforeEach(() => {
     join(cwd, 'docs', 'specs', fixture),
     readFileSync(new URL(`../../../docs/specs/${fixture}`, import.meta.url)),
   );
-  writeFileSync(join(cwd, '.gitignore'), '/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/docs/ledger/\n/docs/checkpoints/\n');
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
 });
 

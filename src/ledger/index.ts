@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { project, publish, rejectUnsafePath } from '../checkpoint/index.ts';
 import { loadSchemas } from '../contracts/index.ts';
 import { checkBody } from '../specs/body.ts';
 import { parseFrontMatter } from '../specs/index.ts';
@@ -323,6 +324,11 @@ function append(
   const [first] = requests;
   const { path, file, lock } = acquire(root, first.spec);
   try {
+    try {
+      rejectUnsafePath(root, first.spec);
+    } catch (error) {
+      throw new LedgerError(`checkpoint path is unsafe: ${(error as Error).message}`);
+    }
     const spec = specFor(root, first.spec);
     if (spec.issue !== first.issue) throw new LedgerError('wrong request issue');
     const bytes = readLedger(file, true);
@@ -351,12 +357,21 @@ function append(
       if (index === 0 && requests.length > 1 && event.from !== 'blocked')
         throw new LedgerError('invalid transition');
     }
+    const checkpoint = project(events, prev ?? '');
+    if (!schema('checkpoint.v1')(checkpoint)) throw new LedgerError('invalid checkpoint schema');
     const temp = join(lock, 'next');
     writeFileSync(temp, Buffer.concat([bytes ?? Buffer.alloc(0), Buffer.from(lines)]), {
       flag: 'wx',
       flush: true,
     });
     renameSync(temp, file);
+    try {
+      publish(root, checkpoint);
+    } catch (error) {
+      throw new LedgerError(
+        `ledger appended at tip ${checkpoint.tip} but the checkpoint was not published: ${(error as Error).message}; run \`factory context ${first.spec}\` for the verified state`,
+      );
+    }
     return added;
   } finally {
     rmSync(lock, { recursive: true, force: true });

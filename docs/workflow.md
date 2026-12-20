@@ -77,3 +77,10 @@ accepts either; a block from `implementing` accepts only `implementation`.
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to
 stderr. Exit 1 also indicates a refusal. Exit 2 reports usage errors or unreadable
 required inputs.
+
+## Context
+
+`node scripts/factory.ts context SPEC-NNN [--fields field,field]` prints a compact snapshot of the
+latest verified transition (`schema`, `spec`, `issue`, `state`, `tip`, `round`, `ts`) without parsing
+history yourself. It never writes. See `docs/contracts.md` for the checkpoint file the factory
+publishes after each transition.

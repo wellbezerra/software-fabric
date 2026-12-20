@@ -54,3 +54,7 @@ Test layers and the time limit per case:
 - [Cost ceiling](docs/budget.md)
 - [Deliver a validated spec](docs/delivery.md)
 - [Synchronize Project #6](docs/project-sync.md)
+
+## Context
+
+`node scripts/factory.ts context SPEC-NNN [--fields field,field]` prints the latest verified state of a spec as one JSON line. See `docs/contracts.md`.

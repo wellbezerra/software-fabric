@@ -60,3 +60,28 @@ clean checkout, and implementer deviations before validation. Every full gate re
 round. A nonzero gate blocks progress. After a failed full run, an implementation defect
 returns to implementation; a test defect needs a corrected checkout and a fresh validator
 assignment. Review requires a first-run pass with complete evidence for the tested HEAD.
+
+## Checkpoints and context
+
+`checkpoint.v1.json` defines `docs/checkpoints/SPEC-NNN.json`, a disposable projection of the
+verified ledger with the fields `schema`, `spec`, `issue`, `state`, `tip`, `round` (or null) and `ts`
+(the last event's timestamp). It holds no notes, prompts, results, credentials or other free text.
+
+Only the factory writes it. Under the ledger lock, every successful append replaces the file
+atomically through a temporary file in the same directory; a recovery batch publishes its final event
+only. A rejected transition or a symbolic link on the checkpoint path changes nothing. If publication
+fails after the append, the error names the committed tip and the ledger stays as written: run
+`factory context SPEC-NNN`, and the next successful transition refreshes the file. Nothing replays an
+event to repair a snapshot. The pre-commit hook refuses a staged checkpoint that differs from the
+verified ledger. Historical ledgers are not backfilled.
+
+```
+node scripts/factory.ts context SPEC-019
+node scripts/factory.ts context SPEC-019 --fields state,tip
+```
+
+`context` verifies the ledger on every call and derives its answer from it. A missing, malformed,
+stale or forged checkpoint file is ignored and never written. It prints one compact JSON object with
+the requested distinct fields in canonical order and exits 0. It works armed or disarmed. Argument
+errors (invalid ID, empty, duplicate or unknown field, extra argument) exit 2; an absent or corrupt
+ledger exits 1. Both print nothing on stdout.

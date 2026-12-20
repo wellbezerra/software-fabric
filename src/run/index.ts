@@ -19,6 +19,7 @@ import {
   exhaustedMessage,
   readPrices,
 } from '../budget/index.ts';
+import { checkpointPath } from '../checkpoint/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { loadSkill } from '../skills/index.ts';
@@ -27,6 +28,7 @@ import { requireApprovedScope, snapshot } from '../workflow/index.ts';
 import { armed, exists, read, readSpec } from '../workflow/repository.ts';
 import { buildCodexArgs, parseCodexStream } from './codex.ts';
 import { buildTraceRequest, defaultExporter } from './export.ts';
+import { guardFile } from './guard.ts';
 import { defaultLauncher } from './launcher.ts';
 import { acquireSpecLock } from './lock.ts';
 import { buildArgs, buildPrompt, buildSettings } from './settings.ts';
@@ -302,7 +304,8 @@ export async function runCommand(
     // Inside the spec checkout of `factory drive` the root is the session directory.
     const inRoot = isSpecWorktree(root, id);
     const ledgerFile = join(root, 'docs/ledger', `${id}.jsonl`);
-    const ledgerBefore = inRoot && exists(ledgerFile) ? readFileSync(ledgerFile) : null;
+    const ledgerGuard = guardFile(ledgerFile, inRoot);
+    const checkpointGuard = guardFile(join(root, checkpointPath(id)), inRoot);
     const worktree = (() => {
       if (inRoot) return root;
       try {
@@ -385,18 +388,8 @@ export async function runCommand(
 
     // In the spec checkout the session shares the factory files: put the ledger back and flag any
     // change to `.factory/` other than the result file, whatever the way the session ended.
-    let ledgerChanged = false;
-    if (inRoot) {
-      const ledgerNow = exists(ledgerFile) ? readFileSync(ledgerFile) : null;
-      ledgerChanged =
-        ledgerNow === null || ledgerBefore === null
-          ? ledgerNow !== ledgerBefore
-          : !ledgerNow.equals(ledgerBefore);
-      if (ledgerChanged) {
-        if (ledgerBefore !== null) writeFileSync(ledgerFile, ledgerBefore);
-        else rmSync(ledgerFile, { force: true });
-      }
-    }
+    const ledgerChanged = ledgerGuard.restore();
+    const checkpointChanged = checkpointGuard.restore();
     const factoryViolations =
       factoryBefore === null
         ? []
@@ -418,6 +411,7 @@ export async function runCommand(
         violations = changed.filter(
           (path) =>
             !(inRoot && (path.startsWith('.factory/') || path === `docs/ledger/${id}.jsonl`)) &&
+            !(inRoot && path === checkpointPath(id) && !checkpointChanged) &&
             !packet.writes.some((glob) => matchesGlob(path, glob)),
         );
     }
@@ -432,7 +426,10 @@ export async function runCommand(
           head: headOf(worktree) ?? '',
         });
     // Tampering or an invalid result: it never stays resumable. It moves to `.factory/quarantine`.
-    if ((violations.length > 0 || ledgerChanged || problem !== null) && existsSync(resultFile)) {
+    if (
+      (violations.length > 0 || ledgerChanged || checkpointChanged || problem !== null) &&
+      existsSync(resultFile)
+    ) {
       const quarantine = join(root, '.factory/quarantine', id);
       mkdirSync(quarantine, { recursive: true });
       renameSync(resultFile, join(quarantine, `${base}.json`));
@@ -453,7 +450,9 @@ export async function runCommand(
     const cachedTokens = stream ? stream.cachedInputTokens : count(usage.cache_read_input_tokens);
     let failure: string | null = null;
     if (ledgerChanged)
-      failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerBefore === null ? 'the file it created was removed' : 'the original bytes were restored'}`;
+      failure = `the session changed the ledger docs/ledger/${id}.jsonl; ${ledgerGuard.had ? 'the original bytes were restored' : 'the file it created was removed'}`;
+    else if (checkpointChanged)
+      failure = `the session changed the checkpoint ${checkpointPath(id)}; ${checkpointGuard.had ? 'the original bytes were restored' : 'the file it created was removed'}`;
     else if (outcome.spawnError)
       failure =
         outcome.spawnError === 'ENOENT'

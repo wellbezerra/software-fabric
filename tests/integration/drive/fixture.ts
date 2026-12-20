@@ -51,7 +51,7 @@ export function makeFixture(): Fixture {
     join(cwd, 'factory.yaml'),
     'armed: true\ngithub:\n  owner: acme\n  repo: widgets\n  appId: 42\n',
   );
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   writeFileSync(
     join(cwd, 'package.json'),
     JSON.stringify({ scripts: { 'gate:fast': 'true', 'gate:full': 'true' } }),

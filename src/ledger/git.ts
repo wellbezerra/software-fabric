@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkpointFields, checkpointPath } from '../checkpoint/index.ts';
 
 export function head(root: string): string {
   const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
@@ -47,7 +50,27 @@ export function acceptanceOnly(
   return child === base;
 }
 
+/** True when the file is a regular, factory-shaped checkpoint of `spec`, or absent. */
+function generatedCheckpoint(root: string, spec: string): boolean {
+  const file = join(root, checkpointPath(spec));
+  try {
+    if (!lstatSync(file).isFile()) return false;
+    const text = readFileSync(file, 'utf8');
+    const value = JSON.parse(text) as Record<string, unknown>;
+    return (
+      text.endsWith('\n') &&
+      value.spec === spec &&
+      JSON.stringify(Object.keys(value)) === JSON.stringify(checkpointFields)
+    );
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
 export function clean(root: string, ledger: string): void {
+  const spec = /SPEC-\d{3}/.exec(ledger)?.[0] ?? '';
+  const checkpoint = checkpointPath(spec);
+  if (!generatedCheckpoint(root, spec)) throw new Error('gate requires a clean checkout');
   const result = spawnSync(
     'git',
     [
@@ -58,6 +81,8 @@ export function clean(root: string, ledger: string): void {
       '.',
       `:(exclude,literal)${ledger}`,
       `:(exclude,literal)${ledger}.lock`,
+      `:(exclude,literal)${checkpoint}`,
+      `:(exclude,literal)${checkpoint}.tmp`,
     ],
     { cwd: root, encoding: 'utf8' },
   );

@@ -78,7 +78,7 @@ beforeEach(() => {
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
   }
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   writeFileSync(
     join(cwd, 'package.json'),
     JSON.stringify({

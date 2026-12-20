@@ -16,6 +16,7 @@ const example = (name: string) =>
 describe('loadSchemas', () => {
   it('loads the v1 schemas', () => {
     expect([...schemas.keys()].sort()).toEqual([
+      'checkpoint.v1',
       'ledger-event.v1',
       'models.v1',
       'packet.v1',

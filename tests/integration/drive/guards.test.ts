@@ -131,7 +131,10 @@ it.each([
   ['an ignored file', (cwd: string) => writeFileSync(join(cwd, 'ignored.log'), 'x\n')],
 ])('quarantines the result of a run that tampered with %s', async (_name, plant) => {
   fx.approve();
-  writeFileSync(join(fx.cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n*.log\n');
+  writeFileSync(
+    join(fx.cwd, '.gitignore'),
+    '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n*.log\n',
+  );
   git(fx.cwd, 'add', '-A');
   git(fx.cwd, '-c', 'user.name=F', '-c', 'user.email=f@e.test', 'commit', '-qm', 'ignore');
   const inner = fakeLauncher();

@@ -42,6 +42,30 @@ function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
+/**
+ * Only the factory writes checkpoints: a staged `docs/checkpoints/SPEC-NNN.json` must equal the
+ * projection of the verified ledger. `expected` returns that text, or null when it cannot be derived.
+ */
+export function checkCheckpoints(
+  files: readonly StagedFile[],
+  expected: (spec: string) => string | null,
+): string[] {
+  const problems: string[] = [];
+  for (const file of files) {
+    const spec = /^docs\/checkpoints\/(SPEC-\d{3})\.json$/.exec(file.path)?.[1];
+    if (!spec) {
+      if (file.path.startsWith('docs/checkpoints/'))
+        problems.push(`${file.path}: only the factory writes checkpoints`);
+      continue;
+    }
+    const want = expected(spec);
+    if (want === null) problems.push(`${file.path}: no verified ledger to derive it from`);
+    else if (file.content !== want)
+      problems.push(`${file.path}: differs from the verified ledger; only the factory writes it`);
+  }
+  return problems;
+}
+
 export function checkFiles(files: readonly StagedFile[]): string[] {
   const problems: string[] = [];
   for (const file of files) {
