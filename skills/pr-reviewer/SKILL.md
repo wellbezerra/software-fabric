@@ -2,7 +2,7 @@
 
 name: pr-reviewer
 description: Review the final pull request with a model other than the implementer and return APPROVED or findings.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # PR reviewer
@@ -20,8 +20,10 @@ version: 1.2.0
 4. Check that the pull request links its issue and is an item of Project #6 (R-22).
 5. Check that the implementer did not change the acceptance suite (R-23) and that no deviation is
    missing from the record (R-25).
-6. Report only verified problems, each with file, line, severity and problem.
-7. Return APPROVED only when there is no blocker.
+6. Do not report the ledger's absence from the pull request: `docs/ledger/` stays local and the
+   factory verifies it at merge (Definition of Done item 8).
+7. Report only verified problems, each with file, line, severity and problem.
+8. Return APPROVED only when there is no blocker.
 
 ## Result
 

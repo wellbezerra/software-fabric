@@ -11,6 +11,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { verifyHistory } from '../../../src/ledger/index.ts';
 import type { Launcher, LaunchOutcome } from '../../../src/run/types.ts';
 import {
+  type Behaviour,
+  commitAll,
   type Fixture,
   fakeLauncher,
   fakeTransport,
@@ -152,6 +154,80 @@ it.each([
   expect(result.lines[0]).not.toHaveProperty('resumed');
   expect(again.calls[0]?.role).toBe('implementer');
 });
+
+const implementationResult: Behaviour = (call, packet) => ({
+  schema: 'result.v1',
+  spec,
+  role: 'implementer',
+  model: packet.model,
+  tool: call.command,
+  head_sha: git(call.cwd, 'rev-parse', 'HEAD'),
+  started_at: '2026-12-18T10:00:00Z',
+  duration_ms: 1,
+  status: 'READY',
+  files: ['README.md'],
+  gates: [{ name: 'gate:fast', status: 'pass' }],
+  deviations: [],
+});
+
+async function quarantineCommittedImplementation() {
+  fx.approve();
+  const inner = fakeLauncher({
+    implementer: (call, packet) => {
+      writeFileSync(join(call.cwd, 'README.md'), 'implementation\n');
+      commitAll(call.cwd, 'implement');
+      writeFileSync(only(join(call.cwd, '.factory/runs', spec), '.settings.json'), '{}\n');
+      return implementationResult(call, packet);
+    },
+  });
+  const first = await drive([], { launcher: inner.launcher });
+  expect(first.exitCode).toBe(1);
+  expect(first.stderr).toContain('changes outside the packet writes');
+  expect(readdirSync(join(fx.tree, '.factory/quarantine', spec))).toHaveLength(1);
+  expect(readdirSync(join(fx.tree, '.factory/results', spec))).toEqual([]);
+  expect(states().at(-1)).toBe('implementing');
+  expect(git(fx.tree, 'status', '--porcelain')).toBe('');
+  expect(head()).not.toBe(git(fx.cwd, 'rev-parse', 'HEAD'));
+}
+
+it('retries a quarantined implementation with its original assignment base', async () => {
+  await quarantineCommittedImplementation();
+  const committedHead = head();
+  const base = git(fx.cwd, 'rev-parse', 'HEAD');
+  const { calls, launcher } = fakeLauncher({
+    implementer: (call, packet) => {
+      expect(packet.base_sha).toBe(base);
+      expect(git(call.cwd, 'rev-parse', 'HEAD')).toBe(committedHead);
+      return implementationResult(call, packet);
+    },
+  });
+  const result = await drive([], { launcher, transport: fakeTransport(head) });
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.lines[0]).toMatchObject({ step: 'implementer', state_after: 'validating' });
+  expect(result.lines[0]).not.toHaveProperty('resumed');
+  expect(calls[0]?.role).toBe('implementer');
+  expect(states().at(-1)).toBe('merged');
+});
+
+it.each([
+  ['an out-of-scope commit', true, 'stray.txt'],
+  ['a dirty checkout', false, 'clean checkout'],
+])(
+  'refuses a quarantined implementation retry with %s before launch',
+  async (_, commit, reason) => {
+    await quarantineCommittedImplementation();
+    writeFileSync(join(fx.tree, 'stray.txt'), 'outside scope\n');
+    if (commit) commitAll(fx.tree, 'add stray file');
+    const before = head();
+    const { calls, launcher } = fakeLauncher();
+    const result = await drive([], { launcher, transport: fakeTransport(head) });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(reason);
+    expect(calls).toEqual([]);
+    expect(states().at(-1)).toBe('implementing');
+    expect(head()).toBe(before);
+  },
+);
 
 it('ignores a planted run record when resuming an interrupted session', async () => {
   fx.approve();

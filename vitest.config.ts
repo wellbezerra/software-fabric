@@ -1,8 +1,17 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
+// Drive watches the shared node_modules target. Give each Vitest run private caches.
+const cacheRoot = mkdtempSync(join(tmpdir(), 'factory-vitest-'));
+process.once('exit', () => rmSync(cacheRoot, { recursive: true, force: true }));
+
 export default defineConfig({
+  cacheDir: join(cacheRoot, 'vite'),
   envDir: false,
   test: {
+    fsModuleCachePath: join(cacheRoot, 'modules'),
     projects: [
       {
         extends: true,

@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { transition, verifyHistory } from '../../../src/ledger/index.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -67,7 +67,7 @@ function writeResult(packet: ReturnType<typeof next>, fields: Record<string, unk
   );
 }
 
-beforeEach(() => {
+function setupRepo() {
   cwd = mkdtempSync(join(tmpdir(), 'factory-workflow-'));
   mkdirSync(join(cwd, 'docs/specs'), { recursive: true });
   for (const file of [
@@ -87,11 +87,12 @@ beforeEach(() => {
   );
   git('init', '-q', '-b', 'fixture');
   commit('.');
-});
+}
 
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 it('keeps the original draft when another slug uses the same ID', () => {
+  setupRepo();
   const args = ['--title', 'New workflow fixture', '--milestone', 'M2', '--issue', '99'];
   const id = 'SPEC-999';
   const created = factory('new', id, 'initial-draft', ...args);
@@ -110,6 +111,7 @@ it('keeps the original draft when another slug uses the same ID', () => {
 });
 
 it('reuses an assignment and refuses a mismatched model before running the gate', () => {
+  setupRepo();
   approve();
   const packet = next();
   expect(next()).toEqual(packet);
@@ -134,17 +136,23 @@ it('reuses an assignment and refuses a mismatched model before running the gate'
   expect(factory('submit', spec).status).toBe(1);
 });
 
-it('uses the acceptance commit for both validation and final review', () => {
+const acceptanceDir = `tests/acceptance/${spec}`;
+
+/** Delivers the implementation, so the spec waits in validating. */
+function implement() {
   approve();
   writeResult(next(), { status: 'READY', files: [], gates: [], deviations: [] });
   const implementation = factory('submit', spec);
   expect(implementation.status, implementation.stderr).toBe(0);
+}
+
+/** Commits the acceptance tests and submits a passing validation. */
+function validate() {
   const validator = next();
   expect(validator.role).toBe('validator');
-  const directory = `tests/acceptance/${spec}`;
-  mkdirSync(join(cwd, directory), { recursive: true });
-  writeFileSync(join(cwd, directory, 'fixture.ts'), 'export {};\n');
-  const sha = commit(directory);
+  mkdirSync(join(cwd, acceptanceDir), { recursive: true });
+  writeFileSync(join(cwd, acceptanceDir, 'fixture.ts'), 'export {};\n');
+  const sha = commit(acceptanceDir);
   writeResult(validator, {
     verdict: 'VALIDATED',
     criteria: Array.from({ length: 8 }, (_, i) => ({
@@ -154,14 +162,51 @@ it('uses the acceptance commit for both validation and final review', () => {
     })),
   });
   const validation = factory('submit', spec);
+  return { sha, validation };
+}
+
+// The walk to each state takes many CLI spawns, so each is built once and copied per case.
+const templates: Record<'validating' | 'reviewing', string> = { validating: '', reviewing: '' };
+let acceptanceSha = '';
+
+beforeAll(() => {
+  // Each directory is tracked as soon as it exists, so a failing build is still cleaned up.
+  setupRepo();
+  templates.validating = cwd;
+  implement();
+  setupRepo();
+  templates.reviewing = cwd;
+  implement();
+  const built = validate();
+  expect(built.validation.status, built.validation.stderr).toBe(0);
+  acceptanceSha = built.sha;
+}, 60_000);
+
+afterAll(() => {
+  for (const path of Object.values(templates))
+    if (path) rmSync(path, { recursive: true, force: true });
+});
+
+function fromTemplate(key: keyof typeof templates) {
+  cwd = mkdtempSync(join(tmpdir(), 'factory-workflow-'));
+  cpSync(templates[key], cwd, { recursive: true });
+}
+
+it('uses the acceptance commit for validation', () => {
+  fromTemplate('validating');
+  const { validation } = validate();
   expect(validation.status, validation.stderr).toBe(0);
   expect(validation.stderr).toContain('full-marker');
   expect(JSON.parse(validation.stdout)).toMatchObject({ state: 'reviewing', round: 1 });
+});
+
+it('uses the acceptance commit for the final review', () => {
+  fromTemplate('reviewing');
   const reviewer = next();
   expect(reviewer).toMatchObject({ role: 'pr-reviewer', writes: [] });
   writeResult(reviewer, { verdict: 'APPROVED', findings: [], pr: 1 });
   const review = factory('submit', spec);
   expect(review.status, review.stderr).toBe(0);
   expect(JSON.parse(review.stdout)).toMatchObject({ state: 'awaiting_merge' });
-  expect(verifyHistory(cwd, spec).events.at(-1)).toMatchObject({ sha });
+  expect(verifyHistory(cwd, spec).events.at(-1)).toMatchObject({ sha: acceptanceSha });
 });
