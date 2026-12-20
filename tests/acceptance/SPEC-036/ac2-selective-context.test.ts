@@ -1,78 +1,70 @@
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+// AC2: context emits exactly the requested JSON fields and no sentinel, armed or disarmed, and
+// changes nothing on disk.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  canonicalFields,
   checkpointRel,
+  type Field,
+  Fixture,
   ledgerRel,
-  readText,
-  repoRoot,
-  runContext,
-  specId,
+  line,
+  projectLedger,
+  SENTINEL,
+  snapshotTree,
 } from './support.ts';
 
-const sentinelWords = ['notes', 'armed', 'credential', 'prompt', 'result', 'secret'];
+let base: Fixture;
 
-function projection(stdout: string): Record<string, unknown> {
-  return JSON.parse(stdout) as Record<string, unknown>;
-}
+beforeAll(() => {
+  base = new Fixture('ac2');
+  base.createDraft();
+  base.approve();
+  base.startBranch();
+  base.implement(`implementer notes ${SENTINEL}`);
+}, 30_000);
 
-function expectedSubset(full: Record<string, unknown>, fields: string[]): string {
-  const ordered: Record<string, unknown> = {};
-  for (const field of canonicalFields) {
-    if (fields.includes(field)) ordered[field] = full[field];
-  }
-  return `${JSON.stringify(ordered)}\n`;
-}
+afterAll(() => base?.cleanup());
+
+const selections: { args: string[]; fields: Field[] }[] = [
+  { args: [], fields: ['schema', 'spec', 'issue', 'state', 'tip', 'round', 'ts'] },
+  { args: ['--fields', 'state'], fields: ['state'] },
+  { args: ['--fields', 'tip,state'], fields: ['state', 'tip'] },
+  { args: ['--fields', 'ts,round,issue'], fields: ['issue', 'round', 'ts'] },
+  {
+    args: ['--fields', 'ts,tip,state,schema,spec,round,issue'],
+    fields: ['schema', 'spec', 'issue', 'state', 'tip', 'round', 'ts'],
+  },
+];
 
 describe('AC2: selective context', () => {
-  it('emits every canonical field by default, in canonical order, exiting 0', () => {
-    const result = runContext([specId]);
-    expect(result.status).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(result.stdout.endsWith('\n')).toBe(true);
-    expect(Object.keys(projection(result.stdout))).toEqual([...canonicalFields]);
+  it('holds the sentinel in the ledger notes but never in the checkpoint', () => {
+    expect(base.read(ledgerRel)).toContain(SENTINEL);
+    expect(base.read(checkpointRel)).not.toContain(SENTINEL);
   });
 
-  it('emits exactly the requested fields in canonical order when a subset is selected', () => {
-    const full = projection(runContext([specId]).stdout);
-    const result = runContext([specId, '--fields', 'tip,state']);
-    expect(result.status).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(result.stdout).toBe(expectedSubset(full, ['state', 'tip']));
-  });
+  for (const armed of [true, false]) {
+    for (const sel of selections) {
+      it(`${armed ? 'armed' : 'disarmed'}: context ${sel.args.join(' ') || '(no selector)'}`, () => {
+        const fx = base.clone(`ac2-${armed}`);
+        try {
+          fx.write('factory.yaml', `armed: ${armed}\n`);
+          const expected = line(projectLedger(fx.read(ledgerRel)), sel.fields);
+          const before = snapshotTree(fx.dir);
+          const gitBefore = fx.gitOk('status', '--porcelain', '--untracked-files=all');
 
-  it('emits a single requested field without any other key', () => {
-    const full = projection(runContext([specId]).stdout);
-    const result = runContext([specId, '--fields', 'round']);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(expectedSubset(full, ['round']));
-  });
+          const r = fx.context(sel.args);
 
-  it('never emits sentinel or free-text keys', () => {
-    const outputs = [
-      runContext([specId]).stdout,
-      runContext([specId, '--fields', 'state,tip,ts']).stdout,
-    ];
-    for (const stdout of outputs) {
-      const keys = Object.keys(projection(stdout));
-      for (const word of sentinelWords) {
-        expect(keys.some((key) => key.includes(word))).toBe(false);
-        expect(stdout.toLowerCase()).not.toContain(`"${word}"`);
-      }
+          expect(r.status).toBe(0);
+          expect(r.stderr).toBe('');
+          expect(r.stdout).toBe(expected);
+          expect(Object.keys(JSON.parse(r.stdout) as object)).toEqual(sel.fields);
+          expect(r.stdout).not.toContain(SENTINEL);
+          expect(r.stderr).not.toContain(SENTINEL);
+          expect(snapshotTree(fx.dir)).toEqual(before);
+          expect(fx.gitOk('status', '--porcelain', '--untracked-files=all')).toBe(gitBefore);
+        } finally {
+          fx.cleanup();
+        }
+      });
     }
-  });
-
-  it('changes no files in the repository', () => {
-    const ledgerBefore = readText(join(repoRoot, ledgerRel));
-    const checkpointBefore = readText(join(repoRoot, checkpointRel));
-    const checkpointMtime = statSync(join(repoRoot, checkpointRel)).mtimeMs;
-
-    runContext([specId]);
-    runContext([specId, '--fields', 'tip,state']);
-
-    expect(readText(join(repoRoot, ledgerRel))).toBe(ledgerBefore);
-    expect(readText(join(repoRoot, checkpointRel))).toBe(checkpointBefore);
-    expect(statSync(join(repoRoot, checkpointRel)).mtimeMs).toBe(checkpointMtime);
-  });
+  }
 });

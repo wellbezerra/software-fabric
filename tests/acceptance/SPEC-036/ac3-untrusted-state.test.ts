@@ -1,86 +1,118 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+// AC3: missing, stale, malformed or forged checkpoints never change the answer; corrupt history
+// fails without emitting any context. context never writes.
+import { rmSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   checkpointRel,
-  fixtureWithLedger,
+  Fixture,
+  ISSUE,
   ledgerRel,
-  readText,
-  repoRoot,
-  runContext,
-  specId,
+  line,
+  projectLedger,
+  SPEC,
+  snapshotTree,
 } from './support.ts';
 
-const zeroTip = '0'.repeat(64);
+let base: Fixture;
+let stale: string;
 
-function writeAt(root: string, rel: string, content: string): void {
-  mkdirSync(dirname(join(root, rel)), { recursive: true });
-  writeFileSync(join(root, rel), content);
+beforeAll(() => {
+  base = new Fixture('ac3');
+  base.createDraft();
+  base.approve();
+  stale = base.read(checkpointRel);
+  base.startBranch();
+  base.implement();
+}, 30_000);
+
+afterAll(() => base?.cleanup());
+
+function forged(overrides: Record<string, unknown>): string {
+  return `${JSON.stringify({
+    schema: 'checkpoint.v1',
+    spec: SPEC,
+    issue: ISSUE,
+    state: 'merged',
+    tip: 'a'.repeat(64),
+    round: 9,
+    ts: '2001-01-01T00:00:00.000Z',
+    ...overrides,
+  })}\n`;
 }
 
+const checkpointCases: { label: string; content: () => string | null }[] = [
+  { label: 'missing', content: () => null },
+  { label: 'stale (an earlier batch)', content: () => stale },
+  { label: 'malformed JSON', content: () => '{"schema":"checkpoint.v1",' },
+  { label: 'empty file', content: () => '' },
+  { label: 'schema-invalid', content: () => '{"schema":"checkpoint.v0","hello":"world"}\n' },
+  { label: 'forged state, tip and round', content: () => forged({}) },
+  {
+    label: 'forged with the real tip but a different state',
+    content: () => forged({ tip: projectLedger(base.read(ledgerRel)).tip, round: 1 }),
+  },
+];
+
 describe('AC3: missing or untrusted state', () => {
-  const canonical = runContext([specId]);
+  for (const c of checkpointCases) {
+    it(`derives the canonical projection with a ${c.label} checkpoint and writes nothing`, () => {
+      const fx = base.clone('ac3-cp');
+      try {
+        const canonical = line(projectLedger(fx.read(ledgerRel)));
+        const content = c.content();
+        if (content === null) rmSync(fx.path(checkpointRel));
+        else fx.write(checkpointRel, content);
+        const before = snapshotTree(fx.dir);
 
-  it('returns the canonical projection with no checkpoint file present', () => {
-    const dir = fixtureWithLedger('missing');
-    const result = runContext([specId], dir);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toBe(canonical.stdout);
-    expect(existsSync(join(dir, checkpointRel))).toBe(false);
-    rmSync(dir, { recursive: true, force: true });
-  });
+        const all = fx.context();
+        const subset = fx.context(['--fields', 'state,tip']);
 
-  for (const [label, content] of [
-    ['malformed JSON', '{not json'],
-    [
-      'forged state and tip',
-      JSON.stringify({
-        schema: 'checkpoint.v1',
-        spec: specId,
-        issue: 25,
-        state: 'merged',
-        tip: zeroTip,
-        round: null,
-        ts: '2000-01-01T00:00:00.000Z',
-      }),
-    ],
-    [
-      'stale tip from an earlier batch',
-      JSON.stringify({
-        schema: 'checkpoint.v1',
-        spec: specId,
-        issue: 25,
-        state: 'draft',
-        tip: zeroTip,
-        round: null,
-        ts: '2000-01-01T00:00:00.000Z',
-      }),
-    ],
-  ] as const) {
-    it(`returns the canonical projection for a ${label} checkpoint and writes nothing`, () => {
-      const dir = fixtureWithLedger(label.replace(/\W+/g, '-'));
-      writeAt(dir, checkpointRel, content);
-      const before = readText(join(dir, checkpointRel));
-
-      const result = runContext([specId], dir);
-
-      expect(result.status).toBe(0);
-      expect(result.stdout).toBe(canonical.stdout);
-      expect(readText(join(dir, checkpointRel))).toBe(before);
-      rmSync(dir, { recursive: true, force: true });
+        expect(all.status).toBe(0);
+        expect(all.stdout).toBe(canonical);
+        expect(subset.status).toBe(0);
+        const p = JSON.parse(canonical) as Record<string, unknown>;
+        expect(subset.stdout).toBe(`${JSON.stringify({ state: p.state, tip: p.tip })}\n`);
+        expect(snapshotTree(fx.dir)).toEqual(before);
+        expect(fx.readOrNull(checkpointRel)).toBe(content);
+      } finally {
+        fx.cleanup();
+      }
     });
   }
 
-  it('fails with no stdout when the history is corrupt, even with a valid checkpoint', () => {
-    const dir = fixtureWithLedger('corrupt');
-    writeAt(dir, ledgerRel, `${readText(join(repoRoot, ledgerRel))}{corrupt line\n`);
-    writeAt(dir, checkpointRel, canonical.stdout);
+  const corruptions: { label: string; mutate: (lines: string[]) => string }[] = [
+    {
+      label: 'an edited earlier event (broken hash chain)',
+      mutate: (l) =>
+        `${l.map((x, i) => (i === 1 ? x.replace('"to":"approved"', '"to":"merged"') : x)).join('\n')}\n`,
+    },
+    { label: 'a garbage trailing line', mutate: (l) => `${l.join('\n')}\n{not json\n` },
+    {
+      label: 'a removed middle event',
+      mutate: (l) => `${l.filter((_, i) => i !== 2).join('\n')}\n`,
+    },
+  ];
 
-    const result = runContext([specId], dir);
+  for (const c of corruptions) {
+    it(`fails without context for ${c.label}, even next to a valid checkpoint`, () => {
+      const fx = base.clone('ac3-bad');
+      try {
+        const validCheckpoint = fx.read(checkpointRel);
+        expect(validCheckpoint).toBe(line(projectLedger(fx.read(ledgerRel))));
+        fx.write(ledgerRel, c.mutate(fx.ledgerLines()));
+        const before = snapshotTree(fx.dir);
 
-    expect(result.status).toBe(1);
-    expect(result.stdout).toBe('');
-    expect(result.stderr.trim().length).toBeGreaterThan(0);
-    rmSync(dir, { recursive: true, force: true });
-  });
+        for (const args of [[], ['--fields', 'state']]) {
+          const r = fx.context(args);
+          expect(r.status).toBe(1);
+          expect(r.stdout).toBe('');
+          expect(r.stderr.trim().length).toBeGreaterThan(0);
+        }
+        expect(snapshotTree(fx.dir)).toEqual(before);
+        expect(fx.read(checkpointRel)).toBe(validCheckpoint);
+      } finally {
+        fx.cleanup();
+      }
+    });
+  }
 });
