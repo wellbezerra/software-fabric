@@ -1,5 +1,6 @@
 // A checkpoint is a disposable projection of the verified ledger. Only the factory writes it.
 // This module imports nothing from the ledger, which publishes through it.
+import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -39,6 +40,19 @@ export function project(events: readonly EventLike[], tip: string): Checkpoint {
     round: events.findLast((event) => event.round !== undefined)?.round ?? null,
     ts: last.ts,
   };
+}
+
+/** Projections of every verified prefix of the ledger, one per event, tips hashed from the raw lines. */
+export function projectPrefixes(events: readonly EventLike[], bytes: Buffer): Checkpoint[] {
+  const lines = bytes.toString('utf8').split('\n');
+  return events.map((_, index) =>
+    project(
+      events.slice(0, index + 1),
+      createHash('sha256')
+        .update(lines[index] ?? '')
+        .digest('hex'),
+    ),
+  );
 }
 
 export function serialize(checkpoint: Checkpoint): string {

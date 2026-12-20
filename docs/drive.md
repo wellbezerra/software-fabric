@@ -192,3 +192,8 @@ or Codex JSONL with a `turn.completed` event for `codex`.
 The factory publishes `docs/checkpoints/SPEC-NNN.json` after each transition, next to the ledger. A
 generated checkpoint of the active spec does not count as a dirty file for resume or gates. A session
 that changes it has the original bytes restored and its run fails; other dirty files are still refused.
+
+Drive copies the ledger into a new checkout without a checkpoint, and the checkout ledger can move
+ahead of a checkpoint that was committed earlier. The pre-commit hook therefore accepts a staged
+checkpoint equal to the projection of the verified ledger or of any verified prefix of it. A
+checkpoint that no verified ledger state produces is refused.

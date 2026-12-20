@@ -1,5 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { project, serialize } from '../../src/checkpoint/index.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { projectPrefixes, serialize } from '../../src/checkpoint/index.ts';
 import {
   checkBranch,
   checkCheckpoints,
@@ -32,10 +34,11 @@ const files: StagedFile[] = paths.map((path) => {
   };
 });
 
-function expectedCheckpoint(spec: string): string | null {
+function expectedCheckpoint(spec: string): string[] | null {
   try {
-    const { events, tip } = verifyHistory(process.cwd(), spec);
-    return serialize(project(events, tip ?? ''));
+    const { events } = verifyHistory(process.cwd(), spec);
+    const bytes = readFileSync(join(process.cwd(), 'docs/ledger', `${spec}.jsonl`));
+    return projectPrefixes(events, bytes).map(serialize);
   } catch {
     return null;
   }
