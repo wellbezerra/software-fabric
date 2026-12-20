@@ -84,6 +84,15 @@ it('builds the prompt from packet data and the arguments from the packet model',
   ]);
 });
 
+it.each([
+  ['implementer', 'claude', 'test-implementer'],
+  ['validator', 'openai', 'test-validator'],
+  ['pr-reviewer', 'claude', 'test-"reviewer"'],
+] as const)('uses the exact JSON model value for %s on the %s rail', (role, rail, model) => {
+  const p = { ...packet(role, []), rail, model };
+  expect(buildPrompt(p, resultFile, 'BODY')).toContain(`"model": ${JSON.stringify(p.model)}`);
+});
+
 it('adds a Recovery section only for a recovery packet', () => {
   const base = packet('validator', ['tests/acceptance/SPEC-014/**']);
   const plain = buildPrompt(base, resultFile, 'BODY');

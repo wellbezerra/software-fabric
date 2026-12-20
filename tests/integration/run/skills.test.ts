@@ -29,6 +29,7 @@ for (const tool of ['claude', 'codex'] as const) {
     const mine = loadSkill(join(fx.cwd, 'skills'), 'implementer').body;
     expect(prompt.startsWith(mine.trimEnd())).toBe(true);
     expect(prompt.indexOf(mine.trimEnd())).toBeLessThan(prompt.indexOf('Role: implementer'));
+    expect(prompt).toContain(`"model": ${JSON.stringify(packet.model)}`);
     expect(prompt).not.toContain('name: implementer');
     for (const role of SKILL_ROLES.filter((r) => r !== 'implementer'))
       expect(prompt).not.toContain(loadSkill(join(root, 'skills'), role).body.trimEnd());
@@ -36,7 +37,13 @@ for (const tool of ['claude', 'codex'] as const) {
 }
 
 it('AC4 composes the prompt for every role from its own skill only', () => {
-  const packet = { role: 'x', reads: ['docs/specs/a.md'], writes: [], result_path: 'r.json' };
+  const packet = {
+    role: 'x',
+    model: 'test-model',
+    reads: ['docs/specs/a.md'],
+    writes: [],
+    result_path: 'r.json',
+  };
   for (const role of SKILL_ROLES) {
     const prompt = buildPrompt(
       { ...packet, role } as never,
