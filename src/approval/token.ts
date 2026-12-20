@@ -1,5 +1,6 @@
 import { createPublicKey, type KeyObject, verify } from 'node:crypto';
 import { readSync } from 'node:fs';
+import type { BudgetChallenge } from '../budget/types.ts';
 import { LedgerError } from '../ledger/index.ts';
 
 export const lifetime = 900;
@@ -67,7 +68,7 @@ export function publicKey(pem: string): KeyObject {
   }
 }
 
-export function verifyToken(token: string, key: KeyObject): ApprovalChallenge {
+function open(token: string, key: KeyObject): Record<string, unknown> {
   if (token.length > maxTokenBytes) invalid();
   const segments = token.split('.');
   if (segments.length !== 2) invalid();
@@ -81,7 +82,42 @@ export function verifyToken(token: string, key: KeyObject): ApprovalChallenge {
     invalid();
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
-  const fields = value as Record<string, unknown>;
+  return value as Record<string, unknown>;
+}
+
+const positive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** Verifies the signature and shape of a `budget.v1` raise token. Throws on any defect. */
+export function verifyRaiseToken(token: string, key: KeyObject): BudgetChallenge {
+  const fields = open(token, key);
+  const { schema, spec, issue, tip, spend_usd, ceiling_usd, raise_usd, nonce, expires } = fields;
+  if (
+    Object.keys(fields).length !== 9 ||
+    schema !== 'budget.v1' ||
+    typeof spec !== 'string' ||
+    !/^SPEC-\d{3}$/.test(spec) ||
+    typeof issue !== 'number' ||
+    !Number.isSafeInteger(issue) ||
+    issue < 1 ||
+    typeof tip !== 'string' ||
+    !hex.test(tip) ||
+    typeof spend_usd !== 'number' ||
+    !Number.isFinite(spend_usd) ||
+    spend_usd < 0 ||
+    !positive(ceiling_usd) ||
+    !positive(raise_usd) ||
+    typeof nonce !== 'string' ||
+    !hex.test(nonce) ||
+    typeof expires !== 'number' ||
+    !Number.isSafeInteger(expires)
+  )
+    invalid();
+  return { schema, spec, issue, tip, spend_usd, ceiling_usd, raise_usd, nonce, expires };
+}
+
+export function verifyToken(token: string, key: KeyObject): ApprovalChallenge {
+  const fields = open(token, key);
   const { schema, spec, issue, tip, digest, protected_paths, nonce, expires } = fields;
   if (
     Object.keys(fields).length !== 8 ||

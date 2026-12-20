@@ -24,7 +24,7 @@ function envPath(path: string): boolean {
   return path.split(sep).some((part) => part.startsWith('.env'));
 }
 
-function ownerKey(root: string) {
+export function ownerKey(root: string) {
   const path = process.env.FACTORY_OWNER_PUBLIC_KEY;
   if (!path || !isAbsolute(path) || envPath(path))
     throw new LedgerError(

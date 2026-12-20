@@ -342,7 +342,40 @@ describe('SPEC-009 workflow commands', () => {
     }
   }, 10_000);
 
-  it('AC6 accepts acceptance-only descendant commits, rejects mixed commits, and records failed full gates', async () => {
+  async function acceptanceOnlyDelivery() {
+    const root = await fixture();
+    await approve(root);
+    const implementer = await nextPacket(root);
+    const ready = await writeResult(root, implementer, {
+      status: 'READY',
+      files: [],
+      gates: [],
+      deviations: [],
+    });
+    expect((await submit(root, ready)).code).toBe(0);
+    const assignment = await nextPacket(root);
+    await mkdir(path.join(root, 'tests/acceptance/SPEC-009'), { recursive: true });
+    await writeFile(
+      path.join(root, 'tests/acceptance/SPEC-009/acceptance.test.ts'),
+      'export {};\n',
+    );
+    await commit(root, 'test(spec-009): add acceptance evidence', [
+      'tests/acceptance/SPEC-009/acceptance.test.ts',
+    ]);
+    return { root, assignment };
+  }
+
+  it('AC6 accepts acceptance-only descendant commits', async () => {
+    const { root, assignment } = await acceptanceOnlyDelivery();
+    const validation = await writeResult(root, assignment, {
+      verdict: 'VALIDATED',
+      criteria: [{ id: 'AC1', status: 'pass', duration_ms: 1 }],
+    });
+    expect((await submit(root, validation, [], { GATE_EXIT: '1' })).code).toBe(1);
+    expect(await gateLog(root)).toContain('full');
+  }, 10_000);
+
+  it('AC6 rejects mixed commits', async () => {
     const mixed = await fixture();
     await approve(mixed);
     const impl = await nextPacket(mixed);
@@ -367,32 +400,16 @@ describe('SPEC-009 workflow commands', () => {
     });
     expect((await submit(mixed, mixedResult)).code).toBe(1);
     expect(await gateLog(mixed)).toBe('fast\n');
+  }, 10_000);
 
-    const failing = await fixture();
-    await approve(failing);
-    const implementer = await nextPacket(failing);
-    const ready = await writeResult(failing, implementer, {
-      status: 'READY',
-      files: [],
-      gates: [],
-      deviations: [],
-    });
-    expect((await submit(failing, ready)).code).toBe(0);
-    const assignment = await nextPacket(failing);
-    await mkdir(path.join(failing, 'tests/acceptance/SPEC-009'), { recursive: true });
-    await writeFile(
-      path.join(failing, 'tests/acceptance/SPEC-009/acceptance.test.ts'),
-      'export {};\n',
-    );
-    await commit(failing, 'test(spec-009): add acceptance evidence', [
-      'tests/acceptance/SPEC-009/acceptance.test.ts',
-    ]);
-    const validation = await writeResult(failing, assignment, {
+  it('AC6 records failed full gates', async () => {
+    const { root, assignment } = await acceptanceOnlyDelivery();
+    const validation = await writeResult(root, assignment, {
       verdict: 'VALIDATED',
       criteria: [{ id: 'AC1', status: 'pass', duration_ms: 1 }],
     });
-    expect((await submit(failing, validation, [], { GATE_EXIT: '1' })).code).toBe(1);
-    const events = (await readFile(path.join(failing, 'docs/ledger/SPEC-009.jsonl'), 'utf8'))
+    expect((await submit(root, validation, [], { GATE_EXIT: '1' })).code).toBe(1);
+    const events = (await readFile(path.join(root, 'docs/ledger/SPEC-009.jsonl'), 'utf8'))
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as Record<string, unknown>);

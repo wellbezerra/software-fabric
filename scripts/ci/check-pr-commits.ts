@@ -2,6 +2,7 @@
 //   node scripts/ci/check-pr-commits.ts --base <sha> --head <sha> [--target <branch>]
 // With --target main (a release pull request) the protected-suite rule is skipped.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import {
   checkCommit,
   checkProtectedSuite,
@@ -46,8 +47,48 @@ try {
   process.exit(2);
 }
 
+// Versioned list of published commits that cannot be rewritten: { sha, reason, issue }.
+function loadExceptions(): Map<string, { reason: string; issue: number }> {
+  const file = new URL('commit-exceptions.json', import.meta.url);
+  const fail = (why: string): never => {
+    console.error(`scripts/ci/commit-exceptions.json: ${why}`);
+    return process.exit(2);
+  };
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return fail('cannot read or parse the file');
+  }
+  if (!Array.isArray(data)) return fail('must be an array');
+  const map = new Map<string, { reason: string; issue: number }>();
+  for (const entry of data as unknown[]) {
+    const e = entry as Record<string, unknown> | null;
+    if (
+      typeof e !== 'object' ||
+      e === null ||
+      typeof e.sha !== 'string' ||
+      !/^[0-9a-f]{40}$/.test(e.sha) ||
+      typeof e.reason !== 'string' ||
+      e.reason.trim() === '' ||
+      typeof e.issue !== 'number' ||
+      !Number.isInteger(e.issue) ||
+      e.issue < 1
+    )
+      return fail('each entry needs a 40-hex sha, a reason and an integer issue');
+    map.set(e.sha, { reason: e.reason, issue: e.issue });
+  }
+  return map;
+}
+const exceptions = loadExceptions();
+
 let bad = 0;
 for (const sha of shas) {
+  const skipped = exceptions.get(sha);
+  if (skipped) {
+    console.error(`skipped ${sha}: ${skipped.reason} (#${skipped.issue})`);
+    continue;
+  }
   const message = git('show', '-s', '--format=%B', sha).toString('utf8');
   const subject = git('show', '-s', '--format=%s', sha).toString('utf8').trim();
   const paths = git(

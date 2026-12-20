@@ -28,6 +28,8 @@
     "base_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "reads": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "writes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "result_path": { "type": "string", "minLength": 1 }
+    "result_path": { "type": "string", "minLength": 1 },
+    "recover": { "enum": ["test", "implementation"] },
+    "escalated": { "type": "boolean" }
   }
 }

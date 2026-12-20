@@ -30,6 +30,21 @@
         "merged",
         "blocked"
       ]
+    },
+    "budgetEvent": {
+      "anyOf": [
+        {
+          "required": ["raise_usd"]
+        },
+        {
+          "required": ["failure"],
+          "properties": {
+            "failure": {
+              "const": "budget"
+            }
+          }
+        }
+      ]
     }
   },
   "properties": {
@@ -90,8 +105,15 @@
         }
       ]
     },
-    "pr": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-    "merge_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "pr": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "merge_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
     "scope_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
@@ -148,11 +170,25 @@
       "minimum": 1
     },
     "failure": {
-      "enum": ["implementation", "test"]
+      "enum": ["implementation", "test", "budget"]
     },
     "validatorAssignment": {
       "type": "string",
       "minLength": 1
+    },
+    "spend_usd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "ceiling_usd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "The effective cost ceiling in USD when the event was recorded. On a raise event it is the ceiling before the raise, not after it."
+    },
+    "raise_usd": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "The owner raise in USD. The event carries ceiling_usd as it was before this raise; the new ceiling is ceiling_usd plus raise_usd."
     }
   },
   "dependentRequired": {
@@ -161,25 +197,59 @@
   },
   "allOf": [
     {
-      "if": { "required": ["pr"] },
-      "then": { "properties": { "to": { "enum": ["awaiting_merge", "merged"] } } }
-    },
-    {
-      "if": { "required": ["merge_sha"] },
-      "then": { "required": ["pr"], "properties": { "to": { "const": "merged" } } }
-    },
-    {
-      "if": { "required": ["scope_sha256"] },
-      "then": { "properties": { "to": { "const": "approved" } } }
+      "if": {
+        "required": ["pr"]
+      },
+      "then": {
+        "properties": {
+          "to": {
+            "enum": ["awaiting_merge", "merged"]
+          }
+        }
+      }
     },
     {
       "if": {
-        "required": ["from"],
+        "required": ["merge_sha"]
+      },
+      "then": {
+        "required": ["pr"],
         "properties": {
-          "from": {
-            "const": "implementing"
+          "to": {
+            "const": "merged"
           }
         }
+      }
+    },
+    {
+      "if": {
+        "required": ["scope_sha256"]
+      },
+      "then": {
+        "properties": {
+          "to": {
+            "const": "approved"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "allOf": [
+          {
+            "required": ["from"],
+            "properties": {
+              "from": {
+                "const": "implementing"
+              }
+            }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/budgetEvent"
+            }
+          }
+        ]
       },
       "then": {
         "required": ["gate"],
@@ -192,12 +262,21 @@
     },
     {
       "if": {
-        "required": ["from"],
-        "properties": {
-          "from": {
-            "const": "validating"
+        "allOf": [
+          {
+            "required": ["from"],
+            "properties": {
+              "from": {
+                "const": "validating"
+              }
+            }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/budgetEvent"
+            }
           }
-        }
+        ]
       },
       "then": {
         "required": ["gate", "round"],
@@ -226,12 +305,21 @@
     },
     {
       "if": {
-        "required": ["to"],
-        "properties": {
-          "to": {
-            "const": "validating"
+        "allOf": [
+          {
+            "required": ["to"],
+            "properties": {
+              "to": {
+                "const": "validating"
+              }
+            }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/budgetEvent"
+            }
           }
-        }
+        ]
       },
       "then": {
         "required": ["round", "sha"]
@@ -251,12 +339,21 @@
     },
     {
       "if": {
-        "required": ["to"],
-        "properties": {
-          "to": {
-            "const": "reviewing"
+        "allOf": [
+          {
+            "required": ["to"],
+            "properties": {
+              "to": {
+                "const": "reviewing"
+              }
+            }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/budgetEvent"
+            }
           }
-        }
+        ]
       },
       "then": {
         "required": ["criteria"],
@@ -314,6 +411,14 @@
                 "const": "implementation"
               }
             }
+          },
+          {
+            "required": ["failure"],
+            "properties": {
+              "failure": {
+                "const": "budget"
+              }
+            }
           }
         ]
       }
@@ -347,6 +452,43 @@
             }
           }
         ]
+      }
+    },
+    {
+      "if": {
+        "required": ["failure"],
+        "properties": {
+          "failure": {
+            "const": "budget"
+          }
+        }
+      },
+      "then": {
+        "required": ["spend_usd", "ceiling_usd", "from", "to"],
+        "properties": {
+          "to": {
+            "const": "blocked"
+          },
+          "from": {
+            "enum": ["implementing", "validating", "reviewing"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["raise_usd"]
+      },
+      "then": {
+        "required": ["spend_usd", "ceiling_usd", "from"],
+        "properties": {
+          "from": {
+            "const": "blocked"
+          },
+          "to": {
+            "enum": ["implementing", "validating", "reviewing"]
+          }
+        }
       }
     }
   ]

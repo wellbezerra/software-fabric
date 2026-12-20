@@ -100,3 +100,12 @@ test('AC6: a conflicting tag or foreign version label refuses and never moves', 
   await expect(finalizeRelease(f.root, 'v0.2.0', f.deps)).rejects.toThrow('not in the manifest');
   expect(f.state.tags.size).toBe(0);
 });
+
+test('AC4: refuses a merged release PR that has no owner review at all', async () => {
+  const f = await prepared();
+  ownerMerges(f);
+  f.state.reviews.length = 0;
+  await expect(finalizeRelease(f.root, 'v0.2.0', f.deps)).rejects.toThrow('has not approved');
+  untouched(f);
+  expect(f.state.calls).toEqual([]);
+});

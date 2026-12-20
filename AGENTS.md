@@ -32,8 +32,8 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-10 | Subagents use the simplest model that solves the task                                                               | check: `models.yaml`                    |
 | R-11 | Only the factory writes the ledger and checkpoints and consumes owner approval tokens                               | check: `src/ledger/index.ts`            |
 | R-12 | The owner approves a spec's scope before implementation                                                             | check: `src/approval/index.ts`          |
-| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-018                       |
-| R-14 | Every spec stays within its cost ceiling                                                                            | planned: SPEC-015                       |
+| R-13 | Every spec, task, epic and decision is an issue in GitHub Project #6 with its current Status                        | planned: SPEC-025                       |
+| R-14 | Every spec stays within its cost ceiling                                                                            | check: `src/budget/index.ts`            |
 | R-15 | Coverage never drops                                                                                                | planned: SPEC-022                       |
 | R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                   |
 | R-17 | When a check refuses an action, stop and report it; never work around it                                            | judgment: reviewer                      |

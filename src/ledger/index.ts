@@ -149,6 +149,36 @@ interface Result {
   criteria?: Criterion[];
 }
 
+function budgetEvent(
+  request: TransitionRequest,
+  last: LedgerEvent | undefined,
+  from: LedgerEvent['to'] | null,
+  budget: NonNullable<TransitionRequest['budget']>,
+): LedgerEvent {
+  const raise = budget.raise !== undefined;
+  if (!allowed(last, request.to, raise ? undefined : request.failure, raise))
+    throw new LedgerError('invalid transition');
+  return {
+    schema: 'ledger-event.v1',
+    ts: new Date().toISOString(),
+    spec: request.spec,
+    issue: request.issue,
+    from,
+    to: request.to,
+    role: 'planner',
+    model: 'factory',
+    tool: 'factory',
+    verdict: null,
+    notes: null,
+    prev: request.prev,
+    ...(last?.sha ? { sha: last.sha } : {}),
+    ...(raise ? {} : { failure: 'budget' as const }),
+    spend_usd: budget.spend,
+    ceiling_usd: budget.ceiling,
+    ...(raise ? { raise_usd: budget.raise } : {}),
+  };
+}
+
 function buildEvent(
   root: string,
   path: string,
@@ -160,6 +190,8 @@ function buildEvent(
   const from = last?.to ?? null;
   const failure = request.failure ?? (from === 'blocked' ? last?.failure : undefined);
   const to = request.to;
+  if (request.failure === 'budget' && !request.budget) throw new LedgerError('invalid transition');
+  if (request.budget) return budgetEvent(request, last, from, request.budget);
   if (!allowed(last, to, failure)) throw new LedgerError('invalid transition');
   if ((to === 'approved' || to === 'merged') && request.internal !== true) {
     throw new LedgerError('transition requires an internal input');
@@ -255,11 +287,7 @@ function buildEvent(
   return event;
 }
 
-export function transition(
-  root: string,
-  request: TransitionRequest,
-  check?: (scopeSha256: string, events: LedgerEvent[]) => void,
-): LedgerEvent {
+function acquire(root: string, spec: string) {
   let armed: unknown;
   try {
     armed = parse(readFileSync(join(root, 'factory.yaml'), 'utf8'))?.armed;
@@ -267,7 +295,7 @@ export function transition(
     throw new LedgerError('factory is disarmed');
   }
   if (armed !== true) throw new LedgerError('factory is disarmed');
-  const path = pathFor(request.spec);
+  const path = pathFor(spec);
   const file = join(root, path);
   mkdirSync(dirname(file), { recursive: true });
   const lock = `${file}.lock`;
@@ -278,30 +306,83 @@ export function transition(
       throw new LedgerError('ledger is locked by another writer');
     throw error;
   }
+  return { path, file, lock };
+}
+
+/**
+ * Builds the events of `requests` in order, each on the history that includes the one before, and
+ * appends them with one write under the ledger lock. When any event cannot be built or fails its
+ * evidence check, nothing is written. The first request names the current ledger tip; later
+ * requests chain to the event before them.
+ */
+function append(
+  root: string,
+  requests: [TransitionRequest, ...Omit<TransitionRequest, 'prev'>[]],
+  check?: (scopeSha256: string, events: LedgerEvent[]) => void,
+): LedgerEvent[] {
+  const [first] = requests;
+  const { path, file, lock } = acquire(root, first.spec);
   try {
-    const spec = specFor(root, request.spec);
-    if (spec.issue !== request.issue) throw new LedgerError('wrong request issue');
+    const spec = specFor(root, first.spec);
+    if (spec.issue !== first.issue) throw new LedgerError('wrong request issue');
     const bytes = readLedger(file, true);
     const { tip, events } = bytes
-      ? inspect(root, bytes, file, request.spec, spec)
+      ? inspect(root, bytes, file, first.spec, spec)
       : { tip: null, events: [] };
-    if (request.prev !== tip) throw new LedgerError('stale ledger tip');
+    if (first.prev !== tip) throw new LedgerError('stale ledger tip');
     check?.(spec.scopeSha256, events);
-    const event = buildEvent(root, path, request, events, spec);
-    if (!schema('ledger-event.v1')(event)) throw new LedgerError('invalid ledger event schema');
-    const problem = evidenceProblem(event, events, spec, (base, candidate) =>
-      acceptsValidationHead(root, event.spec, base, candidate),
-    );
-    if (problem) throw new LedgerError(problem);
+    const added: LedgerEvent[] = [];
+    let lines = '';
+    let prev = tip;
+    for (const [index, request] of requests.entries()) {
+      if (request.spec !== first.spec || request.issue !== first.issue)
+        throw new LedgerError('chained requests must name the same spec and issue');
+      const event = buildEvent(root, path, { ...request, prev }, events, spec);
+      if (!schema('ledger-event.v1')(event)) throw new LedgerError('invalid ledger event schema');
+      const problem = evidenceProblem(event, events, spec, (base, candidate) =>
+        acceptsValidationHead(root, event.spec, base, candidate),
+      );
+      if (problem) throw new LedgerError(problem);
+      const raw = JSON.stringify(event);
+      prev = createHash('sha256').update(raw).digest('hex');
+      lines += `${raw}\n`;
+      events.push(event);
+      added.push(event);
+      if (index === 0 && requests.length > 1 && event.from !== 'blocked')
+        throw new LedgerError('invalid transition');
+    }
     const temp = join(lock, 'next');
-    writeFileSync(
-      temp,
-      Buffer.concat([bytes ?? Buffer.alloc(0), Buffer.from(`${JSON.stringify(event)}\n`)]),
-      { flag: 'wx', flush: true },
-    );
+    writeFileSync(temp, Buffer.concat([bytes ?? Buffer.alloc(0), Buffer.from(lines)]), {
+      flag: 'wx',
+      flush: true,
+    });
     renameSync(temp, file);
-    return event;
+    return added;
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
+}
+
+export function transition(
+  root: string,
+  request: TransitionRequest,
+  check?: (scopeSha256: string, events: LedgerEvent[]) => void,
+): LedgerEvent {
+  return append(root, [request], check)[0] as LedgerEvent;
+}
+
+/**
+ * Recovers a blocked spec: appends the recovery transition (`blocked` to `validating` or
+ * `implementing`) and the normal outcome of the delivered result as two events in one locked write.
+ * If the second event cannot be built or fails its evidence, neither is written.
+ */
+export function recoverTransition(
+  root: string,
+  recovery: TransitionRequest,
+  outcome: Omit<TransitionRequest, 'prev'>,
+  check?: (scopeSha256: string, events: LedgerEvent[]) => void,
+): LedgerEvent[] {
+  if (recovery.to !== 'validating' && recovery.to !== 'implementing')
+    throw new LedgerError('invalid transition');
+  return append(root, [recovery, outcome], check);
 }

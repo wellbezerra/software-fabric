@@ -8,7 +8,7 @@ export type LedgerState =
   | 'merged'
   | 'blocked';
 
-type Failure = 'implementation' | 'test';
+type Failure = 'implementation' | 'test' | 'budget';
 export interface Criterion {
   id: string;
   status: 'pass' | 'fail' | 'deferred';
@@ -38,6 +38,12 @@ export interface LedgerEvent {
   validatorAssignment?: string;
   pr?: number;
   merge_sha?: string;
+  /** Measured spend in USD, on budget block and raise events. */
+  spend_usd?: number;
+  /** The ceiling in USD in force when the budget event was recorded. */
+  ceiling_usd?: number;
+  /** The owner raise in USD; present only on the event that resumes a budget block. */
+  raise_usd?: number;
 }
 
 export interface TransitionRequest {
@@ -48,6 +54,8 @@ export interface TransitionRequest {
   result?: unknown;
   round?: number;
   failure?: Failure;
+  /** Budget evidence. Set by the factory only: a block (failure budget) or a raise. */
+  budget?: { spend: number; ceiling: number; raise?: number };
   internal?: boolean;
   validatorAssignment?: string;
   delivery?: { pr: number; sha: string; mergeSha: string };
@@ -72,12 +80,23 @@ export function complete(criteria: Criterion[], spec: Spec): boolean {
 
 export function history(events: LedgerEvent[]) {
   const last = events.at(-1);
-  const validation = events.findLast((event) => event.to === 'validating');
+  const validation = events.findLast(
+    (event) => event.to === 'validating' && event.raise_usd === undefined,
+  );
   const full = events.findLast((event) => event.gate === 'gate:full');
   return { last, validation, full, round: (full?.round ?? 0) + 1 };
 }
 
-export function allowed(last: LedgerEvent | undefined, to: LedgerState, failure?: Failure) {
+export function allowed(
+  last: LedgerEvent | undefined,
+  to: LedgerState,
+  failure?: Failure,
+  raise = false,
+) {
+  if (raise) return last?.to === 'blocked' && last.failure === 'budget' && to === last.from;
+  if (failure === 'budget') {
+    return to === 'blocked' && ['implementing', 'validating', 'reviewing'].includes(last?.to ?? '');
+  }
   switch (last?.to) {
     case undefined:
       return to === 'draft';
@@ -94,6 +113,7 @@ export function allowed(last: LedgerEvent | undefined, to: LedgerState, failure?
     case 'awaiting_merge':
       return to === 'merged';
     case 'blocked':
+      if (last.failure === 'budget') return false;
       if (last.from === 'implementing') return to === 'implementing' && failure === undefined;
       if (last.failure && failure !== last.failure) return false;
       return (
@@ -112,7 +132,9 @@ export function evidenceProblem(
   acceptsValidationHead: (base: string, candidate: string) => boolean,
 ): string | undefined {
   const { last, validation, full, round } = history(events);
-  if (!allowed(last, event.to, event.failure)) return 'invalid transition';
+  const raise = event.raise_usd !== undefined;
+  if (!allowed(last, event.to, event.failure, raise)) return 'invalid transition';
+  if (raise || event.failure === 'budget') return budgetProblem(event, raise);
   if (event.from === 'implementing') {
     if (event.gate !== 'gate:fast') return 'missing fast gate evidence';
     if (
@@ -171,4 +193,15 @@ export function evidenceProblem(
     event.verdict !== 'CHANGES_REQUESTED'
   )
     return 'review findings required';
+}
+
+function budgetProblem(event: LedgerEvent, raise: boolean): string | undefined {
+  if (raise && event.failure !== undefined) return 'a raise cannot carry a failure';
+  if (event.gate !== undefined || event.exit_code !== undefined || event.criteria)
+    return 'budget events carry no gate evidence';
+  const { spend_usd: spend, ceiling_usd: ceiling, raise_usd: amount } = event;
+  if (typeof spend !== 'number' || typeof ceiling !== 'number' || spend < 0 || ceiling <= 0)
+    return 'budget event requires spend and ceiling';
+  if (raise && !(typeof amount === 'number' && amount > 0)) return 'raise must be positive';
+  if (!raise && spend < ceiling) return 'budget block requires spend at the ceiling';
 }
