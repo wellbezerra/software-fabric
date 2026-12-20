@@ -49,6 +49,10 @@ For the implementer also write:
 - `deviations`: objects with `path` and `reason`; an empty array when there are none (R-25).
 - `notes`: optional text, required when `status` is `BLOCKED`.
 
+## Recovery
+
+In a recovery (the prompt has a Recovery section), fix the implementation named by the last ledger event and leave the acceptance suite alone.
+
 ## Never
 
 - Never write or edit acceptance tests (R-23).
