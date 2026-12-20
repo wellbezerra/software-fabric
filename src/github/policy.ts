@@ -116,6 +116,7 @@ export async function publishSpec(
   let pr = existing
     ? await transport.pullRequest(existing.number)
     : await transport.createPullRequest(input.branch, `Closes #${input.issue}`);
+  let retried = false;
   if (existing) {
     // The branch can advance before GitHub refreshes its pull request view.
     // Only the exact pre-push SHA shared by both views is eligible for a reread.
@@ -131,12 +132,15 @@ export async function publishSpec(
       await new Promise((resolve) => setTimeout(resolve, delay));
       if ((await transport.branchHead(input.branch)) !== input.sha)
         throw new Error('Published branch head changed during verification');
+      retried = true;
       pr = await transport.pullRequest(existing.number);
     }
     if (pr.number !== existing.number) throw new Error('Published pull request number changed');
   }
   match(input, pr, true);
   if (pr.state !== 'open' || pr.merged) throw new Error('Published pull request is no longer open');
+  if (retried && (await transport.branchHead(input.branch)) !== input.sha)
+    throw new Error('Published branch head changed during verification');
   return pr;
 }
 

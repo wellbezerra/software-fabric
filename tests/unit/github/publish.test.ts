@@ -131,3 +131,23 @@ test('stops when the branch moves during a pull request retry', async () => {
   expect(transport.push).toHaveBeenCalledTimes(1);
   expect(transport.pullRequest).toHaveBeenCalledTimes(1);
 });
+
+test('checks the remote branch again after the pull request catches up', async () => {
+  const transport = existingDelivery();
+  transport.branchHead
+    .mockResolvedValueOnce(target.sha)
+    .mockResolvedValueOnce(target.sha)
+    .mockResolvedValue(otherSha);
+  transport.pullRequest.mockResolvedValueOnce(previousPr).mockResolvedValueOnce({
+    ...previousPr,
+    headSha: target.sha,
+  });
+
+  const publication = expect(publishSpec(target, transport)).rejects.toThrow(
+    /branch head changed/i,
+  );
+  await vi.runAllTimersAsync();
+  await publication;
+  expect(transport.pullRequest).toHaveBeenCalledTimes(2);
+  expect(transport.push).toHaveBeenCalledTimes(1);
+});
