@@ -188,7 +188,7 @@ it('AC4 follows the rail of each role and refuses a non independent model', asyn
   ]);
   const model = (call: { args: string[] }, flag: string) => call.args[call.args.indexOf(flag) + 1];
   expect(model(calls[0] as never, '-m')).toBe('gpt-6.2-sol');
-  expect(model(calls[1] as never, '--model')).toBe('claude-haiku-5-5');
+  expect(model(calls[1] as never, '--model')).toBe('claude-opus-5-5');
 });
 
 it('AC4 refuses a validator that has the implementer model', async () => {
