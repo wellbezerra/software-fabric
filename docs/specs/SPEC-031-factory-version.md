@@ -1,5 +1,5 @@
 ---
-id: SPEC-030
+id: SPEC-031
 title: "Print the factory version"
 milestone: M3
 issue: 87
@@ -12,7 +12,7 @@ deferred_proofs: []
 budget: default
 ---
 
-# SPEC-030: Print the factory version
+# SPEC-031: Print the factory version
 
 ## Objective
 
@@ -20,7 +20,7 @@ budget: default
 
 ## Context
 
-M3, issue #87. It replaces SPEC-028, whose blind validation never produced a valid result (#99, fixed in PR #100). Earlier attempts: SPEC-026 (#91) and SPEC-027 (#93). This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
+M3, issue #87. It replaces SPEC-030, blocked after its acceptance tests ran without dependencies and no independent validator could rerun them (#105). Earlier attempts: SPEC-026 (#91), SPEC-027 (#93) and SPEC-028 (#99). This is the first spec delivered end to end by `factory drive` with real headless sessions, which is the M3 exit criterion (#17). The scope is deliberately small so the run proves the loop, not the feature.
 
 ## Domain rules
 
@@ -38,7 +38,7 @@ M3, issue #87. It replaces SPEC-028, whose blind validation never produced a val
 - When factory version runs in each
 - Then it prints the name and version JSON line and exits 0, exits 2 naming the extra argument, and exits 1 naming the missing version, writing no files
 - layer: integration
-- proof: assert stdout, stderr, exit codes and the file list in temporary copies made from the tracked files (`git ls-files`), never by copying the whole directory
+- proof: assert stdout, stderr, exit codes and the file list in temporary copies made from the tracked files (`git ls-files`) plus a symlink to the repository `node_modules`, never by copying the whole directory
 
 ## Contracts and interfaces
 
@@ -47,7 +47,7 @@ M3, issue #87. It replaces SPEC-028, whose blind validation never produced a val
 ## Expected files
 
 - `scripts/factory.ts`, `src/version/**`, `README.md`, `docs/*.md`
-- `tests/unit/version/**`, `tests/integration/version/**`, `tests/acceptance/SPEC-030/**` (validator only)
+- `tests/unit/version/**`, `tests/integration/version/**`, `tests/acceptance/SPEC-031/**` (validator only)
 
 ## Non-goals
 
