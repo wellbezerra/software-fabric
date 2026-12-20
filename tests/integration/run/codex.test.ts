@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { runCommand } from '../../../src/run/index.ts';
 import { createLauncher } from '../../../src/run/launcher.ts';
 import type { TraceRequest } from '../../../src/run/types.ts';
 import {
+  codexStream,
   endpoint,
   type Fixture,
   fake,
@@ -407,4 +408,27 @@ it('AC7 refuses at the ceiling and blocks when a session crosses it', async () =
   ).rejects.toMatchObject({ exitCode: 1 });
   expect(calls).toHaveLength(0);
   expect(fx.ledger()).toBe(before);
+});
+
+it('passes the worktree git dirs and records the last agent message, cut to 2000 characters', async () => {
+  const packet = fx.assign('openai');
+  const message = (text: string) =>
+    JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } });
+  const stdout = `${message('early')}\n${message('x'.repeat(2500))}\n${codexStream()}`;
+  const { calls, launcher } = fake(fx, packet, { stdout });
+  const out = await runCommand(fx.cwd, schemas, args('codex'), { launcher, env: env() });
+  expect(out.exitCode).toBe(0);
+  const given = calls[0]?.args ?? [];
+  const dirs = given.flatMap((a, i) => (given[i - 1] === '--add-dir' ? [a] : []));
+  expect(dirs).toContain(realpathSync(join(fx.cwd, '.git')));
+  expect(dirs.some((d) => d.endsWith(`.git/worktrees/${spec}`))).toBe(true);
+  expect(new Set(dirs).size).toBe(dirs.length);
+  expect(records()[0]?.last_message).toBe('x'.repeat(2000));
+});
+
+it('records a null last message when codex sent none', async () => {
+  const packet = fx.assign('openai');
+  const { launcher } = fake(fx, packet);
+  await runCommand(fx.cwd, schemas, args('codex'), { launcher, env: env() });
+  expect(records()[0]?.last_message).toBeNull();
 });

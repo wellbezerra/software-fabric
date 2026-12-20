@@ -2,15 +2,17 @@ import type { Packet } from './types.ts';
 
 /**
  * Builds the `codex exec` arguments: the packet model, the `workspace-write` sandbox, the
- * worktree, JSON events and no session file. `resultDir` is the only extra writable directory.
- * It never passes a bypass, full-access, cloud or remote flag, and no credentials.
+ * worktree, JSON events and no session file. The extra writable directories are `resultDir` and the
+ * worktree's git dirs (`extraDirs`), so the session can commit in a linked worktree. It never passes a bypass, full-access, cloud or remote flag, and no credentials.
  */
 export function buildCodexArgs(
   packet: Packet,
   prompt: string,
   worktree: string,
   resultDir: string,
+  gitDirs: readonly string[] = [],
 ): string[] {
+  const dirs = [...new Set([resultDir, ...gitDirs])];
   return [
     'exec',
     '-m',
@@ -21,8 +23,7 @@ export function buildCodexArgs(
     worktree,
     '--json',
     '--ephemeral',
-    '--add-dir',
-    resultDir,
+    ...dirs.flatMap((dir) => ['--add-dir', dir]),
     prompt,
   ];
 }
@@ -37,6 +38,8 @@ export interface CodexStream {
   inputTokens: number | null;
   cachedInputTokens: number | null;
   outputTokens: number | null;
+  /** Text of the last `agent_message` item, or null. */
+  lastMessage: string | null;
 }
 
 function count(value: unknown): number | null {
@@ -51,6 +54,7 @@ export function parseCodexStream(stdout: string): CodexStream {
     inputTokens: null,
     cachedInputTokens: null,
     outputTokens: null,
+    lastMessage: null,
   };
   for (const line of stdout.split('\n')) {
     let event: Record<string, unknown>;
@@ -63,7 +67,11 @@ export function parseCodexStream(stdout: string): CodexStream {
     }
     if (event.type === 'thread.started' && typeof event.thread_id === 'string')
       out.threadId = event.thread_id;
-    else if (event.type === 'turn.completed') {
+    else if (event.type === 'item.completed') {
+      const item = event.item as Record<string, unknown> | null | undefined;
+      if (item?.type === 'agent_message' && typeof item.text === 'string')
+        out.lastMessage = item.text;
+    } else if (event.type === 'turn.completed') {
       const usage = (event.usage ?? {}) as Record<string, unknown>;
       out.completed = true;
       out.inputTokens = count(usage.input_tokens);

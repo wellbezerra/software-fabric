@@ -47,6 +47,19 @@ export function headOf(path: string): string | null {
   return head.status === 0 ? head.stdout.trim() : null;
 }
 
+/**
+ * The absolute git dir and absolute common git dir of the worktree at `path` (equal for a plain
+ * checkout), or null when git cannot resolve them.
+ */
+export function gitDirs(path: string): { gitDir: string; commonDir: string } | null {
+  const dir = git(path, ['rev-parse', '--absolute-git-dir']);
+  const common = git(path, ['rev-parse', '--git-common-dir']);
+  if (dir.status !== 0 || common.status !== 0) return null;
+  const gitDir = dir.stdout.trim();
+  const commonDir = resolve(path, common.stdout.trim());
+  return gitDir === '' || common.stdout.trim() === '' ? null : { gitDir, commonDir };
+}
+
 /** Gitignored files of a worktree with a size and mtime fingerprint, keyed by path. */
 export type IgnoredSnapshot = ReadonlyMap<string, string>;
 
