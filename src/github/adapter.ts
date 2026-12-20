@@ -231,7 +231,7 @@ export class GitHubDelivery implements DeliveryTransport {
       `/pulls/${number}/merge`,
       {
         sha,
-        merge_method: 'squash',
+        merge_method: 'merge',
       },
     );
     if (result.merged !== true) throw new Error('GitHub did not confirm the protected merge');

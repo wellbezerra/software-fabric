@@ -237,7 +237,7 @@ describe('GitHubDelivery merge and verification', () => {
   const closed = { ...pr, state: 'closed', merged: true, merge_commit_sha: merged };
   const botMerge = { ...closed, merged_by: { login: 'factory-app[bot]' } };
 
-  it('requests a squash merge conditional on the head SHA with the bearer token only in headers', async () => {
+  it('requests a merge-commit merge conditional on the head SHA with the bearer token only in headers', async () => {
     const { delivery, calls } = adapter({
       [`GET ${prefix}/pulls/1`]: () => pr,
       [`PUT ${prefix}/pulls/1/merge`]: () => ({ merged: true }),
@@ -245,7 +245,7 @@ describe('GitHubDelivery merge and verification', () => {
     await delivery.verifyIdentity(config);
     await delivery.merge(1, sha);
     const put = calls.find((c) => c.method === 'PUT');
-    expect(put?.body).toEqual({ sha, merge_method: 'squash' });
+    expect(put?.body).toEqual({ sha, merge_method: 'merge' });
     expect(put?.auth).toBe(`Bearer ${token}`);
     expect(JSON.stringify(calls.map((c) => [c.path, c.body]))).not.toContain(token);
   });

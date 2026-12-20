@@ -13,8 +13,8 @@ Submit the independent PR review with the published PR number and approved
 head, then run `factory merge SPEC-NNN`. Merge verifies the ledger's validation,
 full gate and independent approval at that head, plus GitHub Actions' successful
 `gate` and `commits` checks from the repository's CI workflow. It posts
-`factory/merge-gate` at that SHA, requests a protected squash merge conditioned
-on the SHA, and records the verified merge in the ledger.
+`factory/merge-gate` at that SHA, requests a protected merge commit (not a squash, so the reviewed
+commits reach `develop` unchanged) conditioned on the SHA, and records the verified merge in the ledger.
 
 If GitHub or the ledger write is interrupted, retry the same command from the same
 validated checkout; the factory verifies the branch, PR and merge state first. A

@@ -6,6 +6,9 @@ Every pull request into, and every push to, `develop` or `main` runs `.github/wo
 - `commits` (pull requests only): `scripts/ci/check-pr-commits.ts` re-checks every commit of the pull
   request with the commit hook rules, so `--no-verify` cannot skip them. It takes `--target <branch>` (the pull request base);
   with `main`, a release pull request, only the protected-suite rule is skipped.
+  Published commits that cannot be rewritten are listed in `scripts/ci/commit-exceptions.json`
+  (`sha`, `reason`, `issue`); the check skips exactly those SHAs and prints
+  `skipped <sha>: <reason> (#<issue>)` to stderr. A malformed file exits 2.
 - `branch-policy` (pull requests into `main` only): the head must be `develop` or `hotfix/*`.
 
 Both branches are protected by `.github/rulesets/develop.json` and `main.json`: no deletion, no
