@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkpointFields, checkpointPath } from '../checkpoint/index.ts';
+import { checkpointFields, checkpointPath, project, serialize } from '../checkpoint/index.ts';
+import { verifyHistory } from './index.ts';
 
 export function head(root: string): string {
   const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
@@ -50,18 +51,24 @@ export function acceptanceOnly(
   return child === base;
 }
 
-/** True when the file is a regular, factory-shaped checkpoint of `spec`, or absent. */
-function generatedCheckpoint(root: string, spec: string): boolean {
+/**
+ * True when the file is absent, or a regular checkpoint of `spec` whose bytes equal what the
+ * factory generates from the verified ledger. A checkpoint with other values is refused.
+ */
+export function generatedCheckpoint(root: string, spec: string): boolean {
   const file = join(root, checkpointPath(spec));
   try {
     if (!lstatSync(file).isFile()) return false;
     const text = readFileSync(file, 'utf8');
     const value = JSON.parse(text) as Record<string, unknown>;
-    return (
-      text.endsWith('\n') &&
-      value.spec === spec &&
-      JSON.stringify(Object.keys(value)) === JSON.stringify(checkpointFields)
-    );
+    if (
+      !text.endsWith('\n') ||
+      value.spec !== spec ||
+      JSON.stringify(Object.keys(value)) !== JSON.stringify(checkpointFields)
+    )
+      return false;
+    const { events, tip } = verifyHistory(root, spec);
+    return text === serialize(project(events, tip ?? ''));
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT';
   }

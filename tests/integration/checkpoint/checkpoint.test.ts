@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { contextCommand } from '../../../src/checkpoint/context.ts';
 import { loadSchemas } from '../../../src/contracts/index.ts';
+import { generatedCheckpoint } from '../../../src/ledger/git.ts';
 import { transition } from '../../../src/ledger/index.ts';
 
 const spec = 'SPEC-008';
@@ -120,4 +121,14 @@ it('keeps the append and reports the tip when publication fails', () => {
   expect(() => step({ to: 'draft' })).toThrow(/appended at tip [0-9a-f]{64}/);
   prev = tipOf();
   expect(JSON.parse(contextCommand(cwd, [spec])).tip).toBe(prev);
+});
+
+it('accepts only a checkpoint equal to the verified projection at the gate boundary', () => {
+  step({ to: 'draft' });
+  expect(generatedCheckpoint(cwd, spec)).toBe(true);
+  const generated = readFileSync(checkpoint, 'utf8');
+  writeFileSync(checkpoint, generated.replace('"draft"', '"merged"'));
+  expect(generatedCheckpoint(cwd, spec)).toBe(false);
+  writeFileSync(checkpoint, generated);
+  expect(generatedCheckpoint(cwd, spec)).toBe(true);
 });
