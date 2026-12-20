@@ -45,6 +45,11 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-23 | The implementer never changes the acceptance suite                                                                  | check: `scripts/ci/check-pr-commits.ts` |
 | R-24 | The planner and the orchestrator never write final code                                                             | judgment: pr-reviewer                   |
 | R-25 | A deviation is recorded before validation, and a delivery needs one acceptance round green on its first run         | check: `src/ledger/state.ts`            |
+| R-26 | Every defect found becomes a `bug` issue in Project #6 at once, even when it blocks a release                       | judgment: reviewer                      |
+| R-27 | No bug is hidden, downgraded, closed for convenience or deferred without a written record                           | judgment: reviewer                      |
+| R-28 | A spec is done only when no open bug is linked to its scope                                                         | planned: SPEC-035                       |
+| R-29 | A release needs no open bug, or an exception the owner approved in writing outside the agent                        | planned: SPEC-035                       |
+| R-30 | A recurring defect pattern becomes an automated lint or check when feasible; its origin issue stays                 | judgment: reviewer                      |
 
 Checkpoint enforcement remains pending in SPEC-019. The factory verifies approval tokens through
 its local approval command and consumes them through the ledger transition.
@@ -61,6 +66,7 @@ A spec is done only when all of these hold:
 6. Coverage did not drop (from M5).
 7. Cost stayed within the spec's ceiling, measured in LangWatch.
 8. The ledger is complete in the PR, and the orchestrator merged it into `develop`.
+9. No open bug is linked to the spec's scope (R-28).
 
 ## Roles
 
@@ -109,6 +115,19 @@ The model of every role comes from `models.yaml`, per rail.
 - Every spec, task, epic and decision is an issue in Project #6 (Workspace `software-factory`).
 - Its Status follows every state change.
 - Every pull request is linked to the issue it resolves and is an item of Project #6 with the issue's fields. An implementation PR uses a closing keyword (`Closes #N`); a spec-text PR comes from a branch linked to the issue (`gh issue develop N`), so the issue stays open until the implementation merges.
+
+## Bugs
+
+- Every defect found becomes an issue labeled `bug` at once, in Project #6, even when it blocks a
+  release. Finding no open bugs never excuses skipping the issue for a new defect.
+- A bug found in a spec's scope is a sub-issue of that spec's issue.
+- Never hide a bug, lower its severity, close it for convenience or defer it without a written
+  record, to clear the queue or unblock a delivery.
+- When a defect shows a pattern that code can detect, open an issue labeled `lint` that promotes it
+  to an automated lint or check. The origin bug stays recorded and follows its own fix.
+- A release is finalized only when no issue labeled `bug` is open, unless the owner approved an
+  exception in writing outside the agent, naming each excepted bug. An agent never writes or
+  infers that exception.
 
 ## Commits and pull requests
 
