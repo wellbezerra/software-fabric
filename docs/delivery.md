@@ -9,6 +9,12 @@ Contents, Pull requests and Checks write permissions and Actions read access.
 Publication pushes the exact validated commit without force and creates or
 reuses its pull request into `develop` with `Closes #N`.
 
+After a push, GitHub may still report the previous commit on an existing pull request.
+If both the branch and the PR had that exact commit before the push, publication can
+read the PR again after 250, 500 and 1000 ms. Each retry verifies the remote branch
+still points to the validated commit. No push is repeated. Publication requires an exact
+match and stops on a changed identity, closed PR, API error or persistent mismatch.
+
 Submit the independent PR review with the published PR number and approved
 head, then run `factory merge SPEC-NNN`. Merge verifies the ledger's validation,
 full gate and independent approval at that head, plus GitHub Actions' successful
