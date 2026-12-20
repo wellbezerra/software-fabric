@@ -65,6 +65,13 @@ accepts either; a block from `implementing` accepts only `implementation`.
   transition (`blocked` to `validating` with a fresh validator assignment, the delivered HEAD and the next
   round, or `blocked` to `implementing`) and the normal outcome with its gate. If the second event
   cannot be written, neither is.
+- `--recover test --escalate` (owner's choice, never automatic) issues the validator packet with the
+  selected rail's `tiers.large` model from `models.yaml` instead of the rail's validator model; the rail is
+  unchanged and the packet records `escalated: true`. The independence rules above still apply to that
+  model: if it equals the implementer's or an earlier validator's model, `next` exits 1 naming it and
+  writes nothing. A stored packet for the same tip is never reused with a different model: rerun with the
+  same options or `next` refuses with a conflicting stored assignment. `--escalate` without
+  `--recover test` exits 2. Without the flag nothing changes.
 - `--recover` without a value or with an unknown class exits 2.
 
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to

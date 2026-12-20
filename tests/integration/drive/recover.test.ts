@@ -185,3 +185,38 @@ it('refuses --recover on a budget block before any step line', async () => {
   expect(run.stderr).toContain('budget');
   expect(second.calls).toEqual([]);
 });
+
+it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on the large model', async () => {
+  await blockedByValidation();
+  const { calls, launcher } = fakeLauncher();
+  const run = await drive(['--recover', 'test', '--escalate'], {
+    launcher,
+    transport: fakeTransport(head),
+  });
+  expect(run.exitCode, run.stderr).toBe(0);
+  expect(run.lines.map((line) => line.step)).toEqual([
+    'validator',
+    'publish',
+    'pr-reviewer',
+    'merge',
+  ]);
+  expect(calls.map((call) => call.role)).toEqual(['validator', 'pr-reviewer']);
+  const log = events();
+  const at = log.findIndex((event) => event.from === 'blocked');
+  expect(log[at + 1]).toMatchObject({ to: 'reviewing', model: 'claude-opus-5-5' });
+  // Later steps use the rail's normal models.
+  expect(log.find((event) => event.role === 'pr-reviewer')?.model).not.toBe('claude-opus-5-5');
+  expect(log.at(-1)?.to).toBe('merged');
+});
+
+it('SPEC-033 AC3 drive refuses --escalate without --recover test with exit 2', async () => {
+  fx.approve();
+  for (const args of [['--escalate'], ['--recover', 'implementation', '--escalate']])
+    await expect(drive(args)).rejects.toMatchObject({
+      exitCode: 2,
+      message: expect.stringContaining('--escalate'),
+    });
+  await expect(drive(['--recover', 'test', '--escalate', '--escalate'])).rejects.toMatchObject({
+    exitCode: 2,
+  });
+});

@@ -108,3 +108,14 @@ it('parses --recover and refuses an unknown class, a missing value or a repeat',
   ])
     expect(() => parseDriveArgs(args)).toThrow(expect.objectContaining({ exitCode: 2 }));
 });
+
+it('parses --escalate only with --recover test', () => {
+  expect(parseDriveArgs(['SPEC-033', '--recover', 'test', '--escalate']).escalate).toBe(true);
+  expect(parseDriveArgs(['SPEC-033', '--escalate', '--recover', 'test']).escalate).toBe(true);
+  expect(parseDriveArgs(['SPEC-033', '--recover', 'test']).escalate).toBeUndefined();
+  for (const args of [
+    ['SPEC-033', '--escalate'],
+    ['SPEC-033', '--recover', 'implementation', '--escalate'],
+  ])
+    expect(() => parseDriveArgs(args)).toThrowError('--escalate requires --recover test');
+});

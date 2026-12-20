@@ -50,6 +50,8 @@ export interface DriveArgs {
   rails: Map<WorkRole, Rail>;
   /** The recovery class chosen by the owner of the run; never inferred. */
   recover?: Recovery;
+  /** The owner chose the rail's large model for the test recovery step. */
+  escalate?: boolean;
 }
 
 /** Steps one invocation may start. */

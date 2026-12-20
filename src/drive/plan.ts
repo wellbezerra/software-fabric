@@ -3,7 +3,7 @@ import type { Recovery, WorkRole } from '../workflow/assignment.ts';
 import { type DriveArgs, MAX_ROUND, type Rail } from './types.ts';
 
 export const USAGE =
-  'usage: factory drive SPEC-NNN [--recover <test|implementation>] [--rail <implementer|validator|pr-reviewer>=<claude|openai>]...';
+  'usage: factory drive SPEC-NNN [--recover <test|implementation> [--escalate]] [--rail <implementer|validator|pr-reviewer>=<claude|openai>]...';
 const ROLES: string[] = ['implementer', 'validator', 'pr-reviewer'];
 
 function usage(message: string): LedgerError {
@@ -16,8 +16,15 @@ export function parseDriveArgs(args: string[]): DriveArgs {
   if (!id || !/^SPEC-\d{3}$/.test(id)) throw usage(`expected SPEC-NNN, got ${id ?? '(missing)'}`);
   const rails = new Map<WorkRole, Rail>();
   let recover: Recovery | undefined;
+  let escalate = false;
   for (let i = 0; i < rest.length; i += 2) {
     const name = rest[i];
+    if (name === '--escalate') {
+      if (escalate) throw usage('--escalate given twice');
+      escalate = true;
+      i -= 1;
+      continue;
+    }
     const value = rest[i + 1];
     if (name === '--recover') {
       if (value === undefined) throw usage('--recover needs test or implementation');
@@ -37,7 +44,8 @@ export function parseDriveArgs(args: string[]): DriveArgs {
     if (rails.has(role as WorkRole)) throw usage(`--rail given twice for ${role}`);
     rails.set(role as WorkRole, rail);
   }
-  return { id, rails, ...(recover ? { recover } : {}) };
+  if (escalate && recover !== 'test') throw usage('--escalate requires --recover test');
+  return { id, rails, ...(recover ? { recover } : {}), ...(escalate ? { escalate } : {}) };
 }
 
 export type Plan =
