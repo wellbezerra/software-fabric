@@ -87,12 +87,12 @@ export function buildPrompt(packet: Packet, resultFile: string, skillBody: strin
     `Result path: ${packet.result_path}`,
     `Write the result.v1 JSON to ${resultFile}`,
   ];
-  if (packet.recover) lines.push('', ...recoverySection(packet.recover));
+  if (packet.recover) lines.push('', ...recoverySection(packet.recover, packet.spec));
   return lines.join('\n');
 }
 
 /** The Recovery section of the prompt: what a recovery session must deliver. */
-function recoverySection(recover: NonNullable<Packet['recover']>): string[] {
+function recoverySection(recover: NonNullable<Packet['recover']>, spec: string): string[] {
   if (recover === 'test')
     return [
       'Recovery:',
@@ -100,7 +100,7 @@ function recoverySection(recover: NonNullable<Packet['recover']>): string[] {
     ];
   return [
     'Recovery:',
-    "The earlier delivery was rejected. The last event of the spec's ledger (docs/ledger/SPEC-NNN.jsonl) names the failed criteria and gate. Fix the implementation within the packet writes; do not change the acceptance suite.",
+    `The earlier delivery was rejected. The last event of the spec's ledger (docs/ledger/${spec}.jsonl) names the failed criteria and gate. Fix the implementation within the packet writes; do not change the acceptance suite.`,
   ];
 }
 

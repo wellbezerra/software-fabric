@@ -98,6 +98,8 @@ it('adds a Recovery section only for a recovery packet', () => {
     'BODY',
   );
   expect(impl).toContain('last event of the spec');
+  expect(impl).toContain('docs/ledger/SPEC-014.jsonl');
+  expect(impl).not.toContain('SPEC-NNN');
   expect(impl).toContain('do not change the acceptance suite');
   expect(impl).not.toContain('test bug');
 });
