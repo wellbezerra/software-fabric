@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BASE_FRONT, expectRealProblems, REPO_ROOT, render, replaceLine } from './support.ts';
 
 // The repository as a whole: every top-level entry except node_modules and .git, and within tests/
@@ -72,15 +72,23 @@ describe('AC8: the gate runs the spec check', () => {
     }
   }, 10000);
 
-  it('passes once the invalid spec is removed', () => {
-    const dir = gateCopy(true);
-    try {
+  describe('the gate after the invalid spec is removed', () => {
+    let run: { status: number | null; output: string };
+    let dir = '';
+
+    beforeAll(() => {
+      dir = gateCopy(true);
       unlinkSync(join(dir, 'docs', 'specs', INVALID_NAME));
-      const run = runGateFast(dir);
+      run = runGateFast(dir);
+    }, 60000);
+
+    afterAll(() => {
+      if (dir) removeCopy(dir);
+    });
+
+    it('passes once the invalid spec is removed', () => {
       expect(run.output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND/);
       expect(run.status).toBe(0);
-    } finally {
-      removeCopy(dir);
-    }
-  }, 10000);
+    }, 10000);
+  });
 });
