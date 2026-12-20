@@ -1,5 +1,5 @@
 ---
-id: SPEC-037
+id: SPEC-039
 title: "Checkpoint per transition and selective factory context"
 milestone: M4
 issue: 25
@@ -12,7 +12,7 @@ deferred_proofs: []
 budget: default
 ---
 
-# SPEC-037: Checkpoint per transition and selective factory context
+# SPEC-039: Checkpoint per transition and selective factory context
 
 ## Objective
 
@@ -20,7 +20,7 @@ Let any tool resume one spec from a verified, compact snapshot of its latest fac
 
 ## Context
 
-M4, issue #25. It replaces SPEC-036, which replaced SPEC-019. SPEC-036 corrected AC5 and was validated on all criteria in round 2 (15a288c), but its full gate failed: drive copies the ledger into its checkout without refreshing the checkpoint, and the stricter AC5 check refuses that stale but genuine factory checkpoint. A third round is refused (#160). This attempt starts from 15a288c, so the delivery is the stale-checkpoint correction and a fresh blind validation. The ledger remains authoritative. A checkpoint is a disposable projection. A tool should be able to request only the state it needs without parsing history or accessing a memory server.
+M4, issue #25. It replaces SPEC-037 (which replaced SPEC-036 and SPEC-019). SPEC-037 was validated on all criteria in round 2 (39d0733), but its full gate failed on the SPEC-036 suite, whose fixture relied on an escalation that ADR 0005 now refuses; that fixture is fixed (8680554) and the full gate is green there. A third round is refused (#160). This attempt starts from 8680554, where the implementation is complete: the implementer verifies it and changes code only if a criterion fails. Acceptance fixtures that need a test recovery must use a models file whose Claude validator differs from `tiers.large` (ADR 0005). The ledger remains authoritative. A checkpoint is a disposable projection. A tool should be able to request only the state it needs without parsing history or accessing a memory server.
 
 ## Domain rules
 
@@ -89,7 +89,7 @@ M4, issue #25. It replaces SPEC-036, which replaced SPEC-019. SPEC-036 corrected
 
 - `schemas/checkpoint.v1.json`, `scripts/factory.ts`, `src/checkpoint/**`, `src/contracts/**`, `src/ledger/**`
 - `src/workflow/**`, `src/drive/**`, `src/hooks/**`, `scripts/hooks/pre-commit.ts`, `src/run/**`
-- `tests/unit/**`, `tests/integration/**`, `tests/acceptance/SPEC-037/**` (validator only for acceptance)
+- `tests/unit/**`, `tests/integration/**`, `tests/acceptance/SPEC-039/**` (validator only for acceptance)
 - `docs/contracts.md`, `docs/workflow.md`, `docs/drive.md`, `README.md`
 
 ## Non-goals
