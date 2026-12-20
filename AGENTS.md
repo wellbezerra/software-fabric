@@ -50,6 +50,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-28 | A spec is done only when no open bug is linked to its scope                                                         | planned: SPEC-035                       |
 | R-29 | A release needs no open bug, or an exception the owner approved in writing outside the agent                        | planned: SPEC-035                       |
 | R-30 | A recurring defect pattern becomes an automated lint or check when feasible; its origin issue stays                 | judgment: reviewer                      |
+| R-31 | Every open bug carries one severity label; a change of severity is recorded with its reason                         | judgment: reviewer                      |
 
 Checkpoint enforcement remains pending in SPEC-019. The factory verifies approval tokens through
 its local approval command and consumes them through the ledger transition.
@@ -121,6 +122,13 @@ The model of every role comes from `models.yaml`, per rail.
 - Every defect found becomes an issue labeled `bug` at once, in Project #6, even when it blocks a
   release. Finding no open bugs never excuses skipping the issue for a new defect.
 - A bug found in a spec's scope is a sub-issue of that spec's issue.
+- Every bug gets one severity label when it is opened, and bugs are fixed in that order:
+  - `severity:critical`: blocks the flow with no recovery path, or silently corrupts state or
+    tracking;
+  - `severity:high`: breaks a flow, but a manual workaround exists;
+  - `severity:medium`: slows or annoys; a retry or a simple step recovers;
+  - `severity:low`: cosmetic, a coverage gap or an edge case with no user impact.
+- A change of severity is recorded in a comment on the bug, with its reason.
 - Never hide a bug, lower its severity, close it for convenience or defer it without a written
   record, to clear the queue or unblock a delivery.
 - When a defect pattern recurs and an automated lint or check is technically feasible, open an
