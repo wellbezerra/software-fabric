@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSchemas } from '../../../src/contracts/index.ts';
 import type { DeliveryTransport, PullRequest } from '../../../src/github/index.ts';
 import { transition, verifyHistory } from '../../../src/ledger/index.ts';
@@ -66,7 +66,7 @@ function submit() {
   expect(result.status, result.stderr).toBe(0);
 }
 
-function toAwaitingMerge(pr = 7) {
+function buildAwaitingMerge(pr: number) {
   transition(cwd, { spec, issue, prev: null, to: 'draft' });
   const { tip } = verifyHistory(cwd, spec);
   transition(cwd, { spec, issue, prev: tip, to: 'approved', internal: true });
@@ -134,7 +134,7 @@ function fakeTransport(head: string, pr = 7) {
   };
 }
 
-beforeEach(() => {
+function setupRepo() {
   cwd = mkdtempSync(join(tmpdir(), 'factory-delivery-'));
   mkdirSync(join(cwd, 'docs/specs'), { recursive: true });
   for (const file of [
@@ -156,7 +156,25 @@ beforeEach(() => {
   git('init', '-q', '-b', branch);
   git('remote', 'add', 'origin', 'https://github.com/acme/widgets.git');
   commit('.');
-});
+}
+
+// The awaiting_merge fixture takes many CLI spawns, so it is built once and copied per case.
+let template: string;
+
+beforeAll(() => {
+  setupRepo();
+  buildAwaitingMerge(7);
+  template = cwd;
+}, 60_000);
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+
+function toAwaitingMerge(_pr = 7) {
+  rmSync(cwd, { recursive: true, force: true });
+  cpSync(template, cwd, { recursive: true });
+}
+
+beforeEach(setupRepo);
 
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
@@ -193,13 +211,17 @@ describe('delivery CLI refusals', () => {
     expect(result.stderr).toContain('github.owner');
   });
 
-  it('exits 1 without a token before any remote call and never prints a token', () => {
+  it('exits 1 without a token before any remote call', () => {
     toAwaitingMerge();
     for (const command of ['publish', 'merge']) {
       const result = factory([command, spec]);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('GITHUB_APP_TOKEN');
     }
+  });
+
+  it('never prints a malformed token', () => {
+    toAwaitingMerge();
     const bad = factory(['publish', spec], { GITHUB_APP_TOKEN: `${launcherValue} x` });
     expect(bad.status).toBe(1);
     expect(bad.stderr + bad.stdout).not.toContain(launcherValue);
