@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDir,
   expectLineNaming,
@@ -60,30 +60,48 @@ function runGateFast(dir: string): { status: number | null; output: string } {
 }
 
 describe('AC8: the gate runs the models check', () => {
-  it('fails when the claude validator is the implementer model, and names the validator', () => {
-    const implementerModel = roleField('claude', 'implementer', 'model');
-    const broken = withRoleField(readModels(), 'claude', 'validator', 'model', implementerModel);
-    expect(broken).not.toBe(readModels());
-    const dir = gateCopy(broken);
-    try {
-      const run = runGateFast(dir);
+  // Copy and gate run are setup: they run in beforeAll, so the cases only assert.
+  describe('with the claude validator set to the implementer model', () => {
+    let broken = '';
+    let copy = '';
+    let run: { status: number | null; output: string };
+    beforeAll(() => {
+      const implementerModel = roleField('claude', 'implementer', 'model');
+      broken = withRoleField(readModels(), 'claude', 'validator', 'model', implementerModel);
+      copy = gateCopy(broken);
+      run = runGateFast(copy);
+    }, 60_000);
+    afterAll(() => {
+      if (copy !== '') {
+        removeCopy(copy);
+      }
+    });
+
+    it('fails when the claude validator is the implementer model, and names the validator', () => {
+      expect(broken).not.toBe(readModels());
       expect(run.status).not.toBe(0);
       expect(run.output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND/);
       expect(run.output.trim()).not.toBe('');
       expectLineNaming(run.output, ['validator']);
-    } finally {
-      removeCopy(dir);
-    }
-  }, 10000);
+    }, 10000);
+  });
 
-  it('passes with the repository models file', () => {
-    const dir = gateCopy(readFileSync(join(REPO_ROOT, 'models.yaml'), 'utf8'));
-    try {
-      const run = runGateFast(dir);
+  describe('with the repository models file', () => {
+    let copy = '';
+    let run: { status: number | null; output: string };
+    beforeAll(() => {
+      copy = gateCopy(readFileSync(join(REPO_ROOT, 'models.yaml'), 'utf8'));
+      run = runGateFast(copy);
+    }, 60_000);
+    afterAll(() => {
+      if (copy !== '') {
+        removeCopy(copy);
+      }
+    });
+
+    it('passes with the repository models file', () => {
       expect(run.output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND/);
       expect(run.status).toBe(0);
-    } finally {
-      removeCopy(dir);
-    }
-  }, 10000);
+    }, 10000);
+  });
 });
