@@ -32,6 +32,7 @@ import { guardFile } from './guard.ts';
 import { defaultLauncher } from './launcher.ts';
 import { acquireSpecLock } from './lock.ts';
 import { buildArgs, buildPrompt, buildSettings } from './settings.ts';
+import { tailField } from './stderr.ts';
 import {
   bearerHeaders,
   childEnvironment,
@@ -478,6 +479,7 @@ export async function runCommand(
       exit_status: outcome.exitCode,
       outcome: failure === null ? 'ok' : 'failed',
       failure,
+      ...tailField(failure, outcome, spec.env),
       session_id: stream
         ? stream.threadId
         : typeof doc?.session_id === 'string'

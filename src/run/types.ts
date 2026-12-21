@@ -128,6 +128,8 @@ export interface RunRecord {
   outcome: 'ok' | 'failed';
   /** The specific diagnostic when `outcome` is `failed`. */
   failure: string | null;
+  /** Failed runs only: last 4000 characters of the child's stderr, redacted; omitted when empty. */
+  stderr_tail?: string;
   /** Claude Code `session_id`, or the Codex `thread_id` of `thread.started`. */
   session_id: string | null;
   /** Input tokens (for Codex, including the cached ones). */

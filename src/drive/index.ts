@@ -5,6 +5,7 @@ import type { SchemaSet } from '../contracts/index.ts';
 import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { resultProblem, runCommand } from '../run/index.ts';
+import { lastLine } from '../run/stderr.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
 import { deliveryCommand } from '../workflow/delivery.ts';
 import { snapshot, workflow } from '../workflow/index.ts';
@@ -222,7 +223,8 @@ export async function driveCommand(
               line.exit_code = 1;
               line.failure = run.blocked
                 ? 'budget exhausted'
-                : (run.data.failure ?? 'session failed');
+                : (run.data.failure ?? 'session failed') +
+                  (run.data.stderr_tail ? ` (stderr: ${lastLine(run.data.stderr_tail)})` : '');
               stopMessage = `${id} ${plan.role} session failed: ${line.failure}`;
             }
           }

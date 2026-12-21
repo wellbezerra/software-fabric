@@ -449,3 +449,29 @@ it('refuses --pr misuse with exit 2 and starts no session', async () => {
     });
   expect(calls).toHaveLength(0);
 });
+
+it('keeps a redacted stderr tail only in the record of a failed launch', async () => {
+  const packet = approveAndNext();
+  const dummy = 'launcher-supplied-value-123';
+  const noisy = `${'x'.repeat(5000)}\nquota exceeded ${dummy} ghp_${'a1'.repeat(12)}\n`;
+  const failed = await runCommand(cwd, schemas, args(), {
+    ...fake(packet, { outcome: { exitCode: 1, stderr: noisy } }),
+    env: env({ MY_SECRET: dummy }),
+  });
+  const tail = (failed.data as { stderr_tail?: string }).stderr_tail ?? '';
+  expect(tail.length).toBeLessThanOrEqual(4000);
+  expect(tail.startsWith('xxxx')).toBe(true);
+  expect(tail).toContain('quota exceeded [redacted] [redacted]');
+  expect(tail).not.toContain(dummy);
+  const empty = await runCommand(cwd, schemas, args(), {
+    ...fake(packet, { outcome: { exitCode: 1 } }),
+    env: env(),
+  });
+  expect(empty.data).not.toHaveProperty('stderr_tail');
+  const ok = await runCommand(cwd, schemas, args(), {
+    ...fake(packet, { outcome: { stderr: 'warning only' } }),
+    env: env(),
+  });
+  expect(ok.exitCode).toBe(0);
+  expect(ok.data).not.toHaveProperty('stderr_tail');
+});
