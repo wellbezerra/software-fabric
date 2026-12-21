@@ -41,6 +41,8 @@ export type Launcher = (spec: LaunchSpec) => Promise<LaunchOutcome>;
 
 /** Options of {@link runCommand}. */
 export interface RunOptions {
+  /** Factory checkout whose models.yaml decides the assignment model (default: the run root). */
+  modelsRoot?: string;
   /** The launcher. Defaults to {@link defaultLauncher}, which spawns `claude` or `codex` detached. */
   launcher?: Launcher;
   /** The environment the run reads (default `process.env`). */

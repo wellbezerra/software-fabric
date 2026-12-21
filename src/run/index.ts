@@ -23,7 +23,7 @@ import { checkpointPath } from '../checkpoint/index.ts';
 import { type SchemaSet, validateText } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { loadSkill } from '../skills/index.ts';
-import { checkPacket, loadPacket, makePacket, packetPath } from '../workflow/assignment.ts';
+import { checkPacket, loadPacket, packetPath, reissue } from '../workflow/assignment.ts';
 import { requireApprovedScope, snapshot } from '../workflow/index.ts';
 import { armed, exists, read, readSpec } from '../workflow/repository.ts';
 import { buildCodexArgs, parseCodexStream } from './codex.ts';
@@ -274,10 +274,7 @@ export async function runCommand(
     tip = state.tip;
     requireApprovedScope(state.events, spec.digest);
     packet = loadPacket(schemas, packetPath(root, id, tip));
-    checkPacket(
-      packet,
-      makePacket(root, schemas, spec, state.last, tip, packet.base_sha, packet.rail),
-    );
+    checkPacket(packet, reissue(root, schemas, spec, state.last, tip, packet, options.modelsRoot));
   } catch (error) {
     if (error instanceof LedgerError) throw new LedgerError(error.message, 1);
     throw error;

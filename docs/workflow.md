@@ -84,3 +84,7 @@ required inputs.
 latest verified transition (`schema`, `spec`, `issue`, `state`, `tip`, `round`, `ts`) without parsing
 history yourself. It never writes. See `docs/contracts.md` for the checkpoint file the factory
 publishes after each transition.
+
+## Models root
+
+`next`, `run` and `submit` read the `models.yaml` of the checkout they run in. When drive calls them it passes its own root as the models root, so the spec worktree file never decides a model (SPEC-046).

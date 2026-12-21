@@ -66,3 +66,7 @@ ledger only to block on the cost ceiling.
   `LANGWATCH_*`, `OTEL_*` or token variables. A missing key file or collector failure adds a warning to
   `RunOutcome.warnings` and stderr; the outcome and exit code do not change.
 - Budget: SPEC-015 refusal and the block after a crossing apply as for Claude.
+
+## Models root
+
+`runCommand` checks the stored packet against the `models.yaml` of `options.modelsRoot` (default: its own root). Drive sets it to the factory checkout (SPEC-046).
