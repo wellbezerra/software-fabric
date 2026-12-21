@@ -12,8 +12,11 @@ ADR 0006 keeps the Claude rail on `claude-opus-5-5` and `claude-sonnet-5-5`. A t
 a validator independent of the round it recovers (#163, SPEC-055) and of the implementer (R-09).
 On the Claude rail, once `claude-opus-5-5` has validated a round, no such model remains:
 `claude-sonnet-5-5` is the implementer, and `tiers.large` is `claude-opus-5-5`. A test defect in
-a Claude rail round could then only be cleared by replacing the spec (#222). The owner allowed
-`claude-haiku-5-5` for recovery validation only.
+a Claude rail round could then only be cleared by replacing the spec (#222). ADR 0005 moved the ordinary validator off
+`claude-haiku-5-5` after it lost round 1 twice on #25; that stays. The owner allowed
+`claude-haiku-5-5` for recovery validation only, where it checks a suite another model already
+rejected, and ADR 0006's statement that no Claude rail role depends on it still holds for
+primary models.
 
 ## Decision
 
