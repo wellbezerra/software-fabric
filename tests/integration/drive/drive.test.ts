@@ -396,3 +396,16 @@ it('gives the pr-reviewer session the pull request number from publish', async (
   const others = calls.filter((call) => call.role !== 'pr-reviewer');
   expect(others.every((call) => !call.args.join('\n').includes('Pull request:'))).toBe(true);
 });
+
+it('appends the last stderr line to the session failure message', async () => {
+  fx.approve();
+  const { launcher: inner } = fakeLauncher();
+  const launcher: typeof inner = async (call) => ({
+    ...(await inner(call)),
+    exitCode: 1,
+    stderr: 'first line\nusage limit reached\n',
+  });
+  const result = await drive([], { launcher });
+  expect(result.stderr).toContain('session failed: claude exited with status 1');
+  expect(result.stderr).toContain('(stderr: usage limit reached)');
+});
