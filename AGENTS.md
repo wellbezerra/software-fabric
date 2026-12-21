@@ -36,7 +36,7 @@ a check) or `judgment: <role>` (the role that judges it). `npm run check:docs` v
 | R-14 | Every spec stays within its cost ceiling                                                                            | check: `src/budget/index.ts`            |
 | R-15 | Coverage never drops                                                                                                | planned: SPEC-022                       |
 | R-16 | Implement only what the spec asks; a file outside its Expected files is a deviation                                 | judgment: pr-reviewer                   |
-| R-17 | When a check refuses an action, stop and report it; never work around it                                            | judgment: reviewer                      |
+| R-17 | Correct failures autonomously and rerun checks within Safety limits. Never bypass, disable or weaken checks.        | judgment: reviewer                      |
 | R-18 | Never read .env files; never put secrets in code, logs or messages                                                  | judgment: reviewer                      |
 | R-19 | The validator writes acceptance tests from the spec without reading the implementation                              | judgment: validator                     |
 | R-20 | Plans, audits and decisions go to the owner's vault, never to Claude artifacts or Claude Docs                       | judgment: owner                         |
@@ -103,7 +103,10 @@ The model of every role comes from `models.yaml`, per rail.
 - Never read `.env*` files. Never put secrets in code, logs, commits or messages.
 - Never force push. Never rewrite published history.
 - Write only inside the repository and the temp directory.
-- When a check or permission refuses an action, stop and report; do not work around it.
+- Diagnose failures, correct their root cause within the assigned role and rerun the original
+  check. Retry transient failures within budget. Preserve first-run evidence and round limits.
+- Never bypass permissions or disable, skip or weaken checks. Stop and report when recovery
+  requires owner authorization, exceeds approved scope or budget, or crosses a security boundary.
 
 ## Memory and resume
 
