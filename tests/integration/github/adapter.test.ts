@@ -360,3 +360,36 @@ describe('GitHubDelivery refs and pull requests', () => {
     expect(() => new GitHubDelivery('/x', config, undefined)).toThrow(/GITHUB_APP_TOKEN/);
   });
 });
+
+describe('GitHubDelivery closeIssue', () => {
+  it('closes an open issue as completed and verifies it', async () => {
+    const { delivery, calls } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => ({ state: 'closed' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(true);
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      state: 'closed',
+      state_reason: 'completed',
+    });
+  });
+
+  it('leaves an already closed issue untouched', async () => {
+    const { delivery, calls } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'closed' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(true);
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('reports false when the issue stays open', async () => {
+    const { delivery } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => ({ state: 'open' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(false);
+  });
+});

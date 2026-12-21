@@ -265,6 +265,38 @@ describe('merge ledger recording', () => {
     expect(transport.merge).toHaveBeenCalledExactlyOnceWith(7, head);
   });
 
+  it('closes the spec issue after the merge is recorded', async () => {
+    toAwaitingMerge();
+    const { transport } = fakeTransport(git('rev-parse', 'HEAD'));
+    const closeIssue = vi.fn(async () => true);
+    const result = await deliveryCommand(
+      cwd,
+      schemas,
+      'merge',
+      [spec],
+      { ...transport, closeIssue },
+      'tok',
+    );
+    expect(result.exitCode).toBe(0);
+    expect(closeIssue).toHaveBeenCalledExactlyOnceWith(issue);
+  });
+
+  it('reports a still open issue without undoing the recorded merge', async () => {
+    toAwaitingMerge();
+    const { transport } = fakeTransport(git('rev-parse', 'HEAD'));
+    for (const closeIssue of [
+      vi.fn(async () => false),
+      vi.fn(async () => {
+        throw new Error('boom');
+      }),
+    ]) {
+      await expect(
+        deliveryCommand(cwd, schemas, 'merge', [spec], { ...transport, closeIssue }, 'tok'),
+      ).rejects.toThrow(`Merged, but issue #${issue} is still open`);
+      expect(verifyHistory(cwd, spec).events.at(-1)?.to).toBe('merged');
+    }
+  });
+
   it('does not record merged when verification fails', async () => {
     toAwaitingMerge();
     const { transport } = fakeTransport(git('rev-parse', 'HEAD'));

@@ -42,6 +42,8 @@ export interface DeliveryTransport {
   postMergeGate(sha: string): Promise<void>;
   merge(number: number, sha: string): Promise<void>;
   verifyMerge(pr: PullRequest): Promise<boolean>;
+  /** Closes the issue as completed when open; resolves true when it is closed afterwards. */
+  closeIssue?(issue: number): Promise<boolean>;
 }
 
 export const isSha = (sha: string) => /^[0-9a-f]{40}$/.test(sha);

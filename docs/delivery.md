@@ -20,7 +20,10 @@ head, then run `factory merge SPEC-NNN`. Merge verifies the ledger's validation,
 full gate and independent approval at that head, plus GitHub Actions' successful
 `gate` and `commits` checks from the repository's CI workflow. It posts
 `factory/merge-gate` at that SHA, requests a protected merge commit (not a squash, so the reviewed
-commits reach `develop` unchanged) conditioned on the SHA, and records the verified merge in the ledger.
+commits reach `develop` unchanged) conditioned on the SHA, and records the verified merge in the ledger. It then closes the spec's issue as completed if
+GitHub left it open (a merge by the App does not close it); if the issue cannot be closed or
+verified closed, the command exits 1 with `Merged, but issue #N is still open`, and the merge and
+ledger stand. Rerunning the command retries only the close.
 
 If GitHub or the ledger write is interrupted, retry the same command from the same
 validated checkout; the factory verifies the branch, PR and merge state first. A
