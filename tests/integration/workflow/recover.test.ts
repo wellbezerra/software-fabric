@@ -502,6 +502,27 @@ it('SPEC-033 refuses --escalate without --recover test with exit 2', () => {
   expect(ledger()).toBe(before);
 });
 
+it('refuses a repeated --escalate with exit 2 and writes nothing', () => {
+  blockedByValidation();
+  const before = ledger();
+  const refused = factory('next', spec, '--recover', 'test', '--escalate', '--escalate');
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('--escalate given twice');
+  expect(ledger()).toBe(before);
+});
+
+it('names a rail without a large tier instead of an unknown rail', () => {
+  blockedByValidation();
+  const path = join(cwd, 'models.yaml');
+  writeFileSync(path, readFileSync(path, 'utf8').replace(`large: ${large}`, 'large: ""'));
+  const before = ledger();
+  const refused = factory('next', spec, '--recover', 'test', '--escalate');
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).not.toContain('unknown model rail');
+  expect(refused.stderr).toContain('large');
+  expect(ledger()).toBe(before);
+});
+
 it('SPEC-033 never reuses a stored packet with a different model', () => {
   blockedByValidation();
   const stored = next('--recover', 'test', '--rail', 'openai');

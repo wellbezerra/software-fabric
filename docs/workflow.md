@@ -71,7 +71,11 @@ accepts either; a block from `implementing` accepts only `implementation`.
   model: if it equals the implementer's or an earlier validator's model, `next` exits 1 naming it and
   writes nothing. A stored packet for the same tip is never reused with a different model: rerun with the
   same options or `next` refuses with a conflicting stored assignment. `--escalate` without
-  `--recover test` exits 2. Without the flag nothing changes.
+  `--recover test` exits 2, and so does a repeated `--escalate`. A rail without a `tiers.large` model
+  exits 1 with `rail <rail> has no tiers.large model` and writes nothing. A plain `next --recover test`
+  for a tip whose stored packet was escalated reuses that escalated packet (same model, `escalated: true`);
+  it does not fall back to the validator model. Without the flag and without such a stored packet nothing
+  changes.
 - `--recover` without a value or with an unknown class exits 2.
 
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to

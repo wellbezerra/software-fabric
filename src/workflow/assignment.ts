@@ -117,6 +117,8 @@ export function makePacket(
     ? (doc.rails[selected] as unknown as { tiers?: { large?: unknown } }).tiers
     : undefined;
   const large = typeof tiers?.large === 'string' ? tiers.large : null;
+  if (escalate && !large && (selected === 'claude' || selected === 'openai'))
+    throw new LedgerError(`rail ${selected} has no tiers.large model`);
   const model = escalate ? large : getModel(doc, role, selected);
   if (!model || (selected !== 'claude' && selected !== 'openai'))
     throw new LedgerError('unknown model rail', 2);
