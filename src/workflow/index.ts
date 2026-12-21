@@ -342,6 +342,8 @@ export function workflow(
   }
   if (command === 'next') {
     const escalate = rest.includes('--escalate');
+    if (rest.filter((arg) => arg === '--escalate').length > 1)
+      throw new LedgerError('--escalate given twice', 2);
     const values = options(
       rest.filter((arg) => arg !== '--escalate'),
       ['--rail', '--recover'],

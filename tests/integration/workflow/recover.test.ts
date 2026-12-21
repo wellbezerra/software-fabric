@@ -502,6 +502,26 @@ it('SPEC-033 refuses --escalate without --recover test with exit 2', () => {
   expect(ledger()).toBe(before);
 });
 
+it('refuses a repeated --escalate with exit 2 and writes nothing', () => {
+  blockedByValidation();
+  const before = ledger();
+  const refused = factory('next', spec, '--recover', 'test', '--escalate', '--escalate');
+  expect(refused.status).toBe(2);
+  expect(refused.stderr).toContain('--escalate given twice');
+  expect(ledger()).toBe(before);
+});
+
+it('reports a missing large tier through the models schema', () => {
+  blockedByValidation();
+  const path = join(cwd, 'models.yaml');
+  writeFileSync(path, readFileSync(path, 'utf8').replace(`large: ${large}`, 'large: ""'));
+  const before = ledger();
+  const refused = factory('next', spec, '--recover', 'test', '--escalate');
+  expect(refused.status).toBe(1);
+  expect(refused.stderr + refused.stdout).toContain('/tiers/large');
+  expect(ledger()).toBe(before);
+});
+
 it('SPEC-033 never reuses a stored packet with a different model', () => {
   blockedByValidation();
   const stored = next('--recover', 'test', '--rail', 'openai');
@@ -509,6 +529,18 @@ it('SPEC-033 never reuses a stored packet with a different model', () => {
   expect(refused.status).toBe(1);
   expect(refused.stderr).toContain('conflicting');
   expect(next('--recover', 'test')).toEqual(stored);
+});
+
+it('refuses a plain recovery after an escalated packet is stored', () => {
+  blockedByValidation();
+  next('--recover', 'test', '--escalate', '--rail', 'openai');
+  const before = ledger();
+  const directory = packets();
+  const refused = factory('next', spec, '--recover', 'test', '--rail', 'openai');
+  expect(refused.status).toBe(1);
+  expect(refused.stderr).toContain('conflicting stored assignment');
+  expect(ledger()).toBe(before);
+  expect(packets()).toEqual(directory);
 });
 
 it('SPEC-033 rejects a result with another model than the escalated packet', () => {

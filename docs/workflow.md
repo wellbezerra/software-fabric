@@ -71,7 +71,11 @@ accepts either; a block from `implementing` accepts only `implementation`.
   model: if it equals the implementer's or an earlier validator's model, `next` exits 1 naming it and
   writes nothing. A stored packet for the same tip is never reused with a different model: rerun with the
   same options or `next` refuses with a conflicting stored assignment. `--escalate` without
-  `--recover test` exits 2. Without the flag nothing changes.
+  `--recover test` exits 2, and so does a repeated `--escalate`. A rail without `tiers.large` fails the
+  `models.yaml` check (exit 1) and writes nothing. Once an escalated packet is stored for the tip, a plain
+  `next --recover test` refuses with a conflicting stored assignment and writes nothing, and bare `next`
+  refuses because the spec is blocked. Only `submit` checks the result against the stored escalated
+  packet. Without the flag nothing changes.
 - `--recover` without a value or with an unknown class exits 2.
 
 `new`, `status`, `approve`, and `submit` print status JSON. Gate logs and diagnostics go to
