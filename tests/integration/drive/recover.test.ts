@@ -30,10 +30,9 @@ function useHaikuValidator() {
   const file = join(fx.cwd, 'models.yaml');
   writeFileSync(
     file,
-    readFileSync(file, 'utf8').replace(
-      /(validator:\n {6}model: )claude-opus-5-5/,
-      '$1claude-haiku-5-5',
-    ),
+    readFileSync(file, 'utf8')
+      .replace(/(validator:\n {6}model: )claude-opus-5-5/, '$1claude-haiku-5-5')
+      .replace(/(pr-reviewer:\n {6}model: )claude-opus-5-5/, '$1claude-haiku-5-5'),
   );
   commitAll(fx.cwd, 'models');
 }
@@ -231,7 +230,7 @@ it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on 
   const at = log.findIndex((event) => event.from === 'blocked');
   expect(log[at + 1]).toMatchObject({ to: 'reviewing', model: 'claude-opus-5-5' });
   // Later steps use the rail's normal models.
-  expect(log.find((event) => event.role === 'pr-reviewer')?.model).toBe('claude-opus-5-5');
+  expect(log.find((event) => event.role === 'pr-reviewer')?.model).toBe('claude-haiku-5-5');
   expect(log.at(-1)?.to).toBe('merged');
 });
 
