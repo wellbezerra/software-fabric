@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, cli, fixture, SPEC } from '../SPEC-018/support.ts';
 import {
   commitFiles,
@@ -11,29 +11,38 @@ import {
   validatedBody,
   writeResult,
 } from '../SPEC-029/support.ts';
-import { expectCurrentCheckpoint, tryApprove } from './support.ts';
+import { expectCurrentCheckpoint, type Fixture, type Projection, tryApprove } from './support.ts';
 
 describe('SPEC-019 AC1: latest verified snapshot', () => {
-  afterEach(cleanup);
+  // One fresh spec walks a sequence of legal transitions, including a two-event recovery. The
+  // fixture opens in a setup hook; each case then runs the next batch on it, in order, and checks
+  // that one schema-valid checkpoint matches the verified tip after every batch.
+  let fx: Fixture;
+  let root: string;
+  let final: Projection;
+  const states: string[] = [];
+  const check = async () => {
+    const projection = await expectCurrentCheckpoint(root);
+    states.push(String(projection.state));
+    return projection;
+  };
 
-  it('AC1: after every batch, including a two-event recovery, one schema-valid checkpoint matches the verified tip and status', async () => {
-    const fx = await fixture();
-    const root = fx.dir;
-    const states: string[] = [];
-    const check = async () => {
-      const projection = await expectCurrentCheckpoint(root);
-      states.push(String(projection.state));
-      return projection;
-    };
+  beforeAll(async () => {
+    fx = await fixture();
+    root = fx.dir;
+  }, 60_000);
+  afterAll(cleanup);
 
+  it('AC1: the fresh draft and its approval each leave one checkpoint matching the verified tip', async () => {
     // new: draft
     await check();
     // approve: approved
     const approved = await tryApprove(fx);
     expect(approved.code, approved.stderr).toBe(0);
     await check();
+  }, 10_000);
 
-    // implementer assignment and READY delivery
+  it('AC1: the implementer assignment and its READY delivery each leave one checkpoint matching the verified tip', async () => {
     const impl = await nextPacket(fx);
     expect(impl.code, impl.stderr).toBe(0);
     await check();
@@ -41,8 +50,9 @@ describe('SPEC-019 AC1: latest verified snapshot', () => {
     const ready = await submit(fx);
     expect(ready.code, ready.stderr).toBe(0);
     await check();
+  }, 10_000);
 
-    // validator rejects: blocked
+  it('AC1: a rejected validation leaves one checkpoint matching the verified blocked tip', async () => {
     const validator = await nextPacket(fx);
     expect(validator.code, validator.stderr).toBe(0);
     await commitFiles(
@@ -54,7 +64,9 @@ describe('SPEC-019 AC1: latest verified snapshot', () => {
     const rejected = await submit(fx);
     expect(rejected.code).toBe(1);
     await check();
+  }, 10_000);
 
+  it('AC1: a two-event recovery batch leaves one checkpoint showing only its final event', async () => {
     // recovery: one submit appends two events; the checkpoint shows only the final one
     const before = (await events(root)).length;
     const recover = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
@@ -73,10 +85,12 @@ describe('SPEC-019 AC1: latest verified snapshot', () => {
       ['blocked', 'validating'],
       ['validating', 'reviewing'],
     ]);
-    const final = await check();
+    final = await check();
     expect(final).toMatchObject({ state: 'reviewing', round: 2 });
     expect(final.ts).toBe((added.at(-1) as Record<string, unknown>).ts);
+  }, 10_000);
 
+  it('AC1: the checkpoints covered every state of the sequence and the final one matches factory status', async () => {
     expect(states).toEqual(
       expect.arrayContaining(['draft', 'approved', 'validating', 'blocked', 'reviewing']),
     );
