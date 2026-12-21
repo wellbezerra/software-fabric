@@ -6,22 +6,22 @@ const SHAPES = [
   /Bearer\s+\S+/g,
   /xox[baprs]-\S+/g,
 ];
-const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD/;
+const SECRET_NAME = /TOKEN|KEY|SECRET|PASS|AUTH|CREDENTIAL/i;
 
 /** Last 4000 characters of stderr with token shapes and secret environment values replaced. */
 export function stderrTail(
   stderr: string,
   env: Record<string, string | undefined>,
 ): string | undefined {
-  let text = stderr.slice(-TAIL);
-  if (text.trim() === '') return undefined;
+  if (stderr.trim() === '') return undefined;
+  let text = stderr;
   const values = Object.entries(env)
     .filter(([name, value]) => SECRET_NAME.test(name) && (value?.length ?? 0) >= 8)
     .map(([, value]) => value as string)
     .sort((a, b) => b.length - a.length);
   for (const value of values) text = text.split(value).join('[redacted]');
   for (const shape of SHAPES) text = text.replace(shape, '[redacted]');
-  return text;
+  return text.slice(-TAIL);
 }
 
 /** Last non-empty line of a stderr tail, cut to 200 characters. */

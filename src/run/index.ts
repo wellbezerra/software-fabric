@@ -479,7 +479,7 @@ export async function runCommand(
       exit_status: outcome.exitCode,
       outcome: failure === null ? 'ok' : 'failed',
       failure,
-      ...tailField(failure, outcome, spec.env),
+      ...tailField(failure, outcome, { ...env, ...spec.env }),
       session_id: stream
         ? stream.threadId
         : typeof doc?.session_id === 'string'

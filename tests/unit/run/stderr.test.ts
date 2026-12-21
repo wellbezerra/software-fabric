@@ -41,3 +41,14 @@ it('takes the last non-empty line, cut to 200 characters', () => {
   expect(lastLine('one\ntwo\n\n  \n')).toBe('two');
   expect(lastLine('x'.repeat(300))).toHaveLength(200);
 });
+
+it('redacts a secret that straddles the 4000 character cut', () => {
+  const value = 'launcher-supplied-value-123';
+  const text = `${'a'.repeat(100)} ${value} Bearer abcdef.ghijkl ${'b'.repeat(3990)}`;
+  const tail = stderrTail(text, { auth_token: value }) ?? '';
+  expect(tail.length).toBeLessThanOrEqual(4000);
+  expect(tail).not.toContain('supplied-value');
+  expect(tail).not.toContain('ghijkl');
+  const cut = `${value}${'c'.repeat(3990)}`;
+  expect(stderrTail(cut, { MY_PASS: value })).not.toContain('value-123');
+});
