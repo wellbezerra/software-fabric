@@ -484,7 +484,7 @@
             "const": "blocked"
           },
           "from": {
-            "enum": ["implementing", "validating", "reviewing"]
+            "enum": ["implementing", "validating", "reviewing", "blocked"]
           }
         }
       }
@@ -500,7 +500,7 @@
             "const": "blocked"
           },
           "to": {
-            "enum": ["implementing", "validating", "reviewing"]
+            "enum": ["implementing", "validating", "reviewing", "blocked"]
           }
         }
       }

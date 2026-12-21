@@ -97,6 +97,8 @@ export function allowed(
 ) {
   if (raise) return last?.to === 'blocked' && last.failure === 'budget' && to === last.from;
   if (failure === 'budget') {
+    // A recovery session runs while the spec is still blocked on its test failure.
+    if (last?.to === 'blocked') return to === 'blocked' && last.failure !== 'budget';
     return to === 'blocked' && ['implementing', 'validating', 'reviewing'].includes(last?.to ?? '');
   }
   switch (last?.to) {

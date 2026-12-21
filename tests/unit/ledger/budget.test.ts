@@ -82,6 +82,11 @@ it('AC7 rejects a budget block from another state', () => {
   expect(allowed(undefined, 'blocked', 'budget')).toBe(false);
 });
 
+it('allows a budget block during a recovery session on a non-budget block, never twice', () => {
+  expect(allowed(event('blocked', { failure: 'test' }), 'blocked', 'budget')).toBe(true);
+  expect(allowed(event('blocked', { failure: 'budget' }), 'blocked', 'budget')).toBe(false);
+});
+
 it('AC7 rejects a raise without a budget block', () => {
   const plain = [...histories.implementing, gated('blocked', { exit_code: 1 })];
   expect(evidenceProblem(event('implementing', raiseExtra), plain, spec, accepts)).toBe(
