@@ -134,7 +134,13 @@ export async function driveCommand(
       let recoveryStep = false;
       let plan = planStep(last, publishedTip === tip, fullRound);
       if (plan.kind === 'done') {
-        if (steps.length === 0)
+        if (steps.length === 0) {
+          // A rerun re-checks the merge and retries closing the issue before reporting done.
+          try {
+            await deliveryCommand(wt, schemas, 'merge', [id], options.transport, options.token);
+          } catch (error) {
+            return stop(messageOf(error));
+          }
           emit({
             spec: id,
             step: 'merged',
@@ -144,6 +150,7 @@ export async function driveCommand(
             state_after: before,
             exit_code: 0,
           });
+        }
         return { exitCode: 0, steps };
       }
       if (plan.kind === 'blocked' && recovering && recover && last.failure !== 'budget') {

@@ -393,3 +393,22 @@ describe('GitHubDelivery closeIssue', () => {
     expect(await delivery.closeIssue(5)).toBe(false);
   });
 });
+
+describe('GitHubDelivery closeIssue refusals', () => {
+  it('refuses a pull request number and rejects when the PATCH throws', async () => {
+    const pull = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open', pull_request: {} }),
+    });
+    await pull.delivery.verifyIdentity(config);
+    expect(await pull.delivery.closeIssue(5)).toBe(false);
+    expect(pull.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    const failing = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => {
+        throw new Error('refused');
+      },
+    });
+    await failing.delivery.verifyIdentity(config);
+    await expect(failing.delivery.closeIssue(5)).rejects.toThrow();
+  });
+});

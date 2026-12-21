@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { driveCommand } from '../../../src/drive/index.ts';
 import { verifyHistory } from '../../../src/ledger/index.ts';
 import type { Launcher } from '../../../src/run/types.ts';
@@ -170,6 +170,23 @@ it('AC3 drives a spec to merged through every role in order', async () => {
   expect(again.exitCode).toBe(0);
   expect(steps(again.lines)).toEqual(['merged']);
   expect(calls).toHaveLength(3);
+  expect(transport.merge).toHaveBeenCalledOnce();
+});
+
+it('a rerun on a merged spec retries the issue close and fails loudly while it stays open', async () => {
+  fx.approve();
+  const { launcher } = fakeLauncher();
+  const transport = fakeTransport(head);
+  const closeIssue = vi.fn(async () => false);
+  const first = await drive([], { launcher, transport: { ...transport, closeIssue } });
+  expect(first.exitCode).toBe(1);
+  expect(first.stderr).toContain('Merged, but issue #');
+  expect(states().at(-1)).toBe('merged');
+  closeIssue.mockResolvedValue(true);
+  const again = await drive([], { launcher, transport: { ...transport, closeIssue } });
+  expect(again.exitCode).toBe(0);
+  expect(closeIssue).toHaveBeenCalledTimes(2);
+  expect(transport.merge).toHaveBeenCalledOnce();
 });
 
 it('AC4 follows the rail of each role and refuses a non independent model', async () => {

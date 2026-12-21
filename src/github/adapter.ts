@@ -263,7 +263,11 @@ export class GitHubDelivery implements DeliveryTransport {
 
   async closeIssue(issue: number) {
     const path = `/issues/${issue}`;
-    const current = await this.#client.request<{ state: string }>('GET', path);
+    const current = await this.#client.request<{ state: string; pull_request?: unknown }>(
+      'GET',
+      path,
+    );
+    if (current.pull_request) return false;
     if (current.state === 'closed') return true;
     const result = await this.#client.request<{ state: string }>('PATCH', path, {
       state: 'closed',

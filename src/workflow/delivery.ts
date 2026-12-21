@@ -126,8 +126,12 @@ export async function deliveryCommand(
   }
   // The merge and ledger stand even when the issue cannot be closed; only report it.
   if (adapter.closeIssue) {
-    const closed = await adapter.closeIssue(spec.issue).catch(() => false);
-    if (!closed) throw new LedgerError(`Merged, but issue #${spec.issue} is still open`);
+    let cause = '';
+    const closed = await adapter.closeIssue(spec.issue).catch((error: unknown) => {
+      cause = `: ${error instanceof Error ? error.message : String(error)}`;
+      return false;
+    });
+    if (!closed) throw new LedgerError(`Merged, but issue #${spec.issue} is still open${cause}`);
   }
   return { data: { spec: id, ...delivery }, exitCode: 0 };
 }

@@ -29,7 +29,7 @@ factory and never approves, raises a budget, merges into `main` or force pushes.
 | `validating`                  | validator                                      |
 | `reviewing`                   | `publish`, then pr-reviewer                    |
 | `awaiting_merge`              | `merge`                                        |
-| `merged`                      | stop, exit 0                                   |
+| `merged`                      | re-check the merge, retry the issue close, stop, exit 0 |
 | `blocked`                     | stop, exit 1, naming the failure; one recovery step with `--recover` |
 
 A role step is `next`, `run` and `submit`. The rail of a role comes from `--rail <role>=<rail>` (roles

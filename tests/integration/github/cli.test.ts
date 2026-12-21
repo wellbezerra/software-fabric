@@ -268,7 +268,10 @@ describe('merge ledger recording', () => {
   it('closes the spec issue after the merge is recorded', async () => {
     toAwaitingMerge();
     const { transport } = fakeTransport(git('rev-parse', 'HEAD'));
-    const closeIssue = vi.fn(async () => true);
+    const closeIssue = vi.fn(async () => {
+      expect(verifyHistory(cwd, spec).events.at(-1)?.to).toBe('merged');
+      return true;
+    });
     const result = await deliveryCommand(
       cwd,
       schemas,
@@ -292,7 +295,7 @@ describe('merge ledger recording', () => {
     ]) {
       await expect(
         deliveryCommand(cwd, schemas, 'merge', [spec], { ...transport, closeIssue }, 'tok'),
-      ).rejects.toThrow(`Merged, but issue #${issue} is still open`);
+      ).rejects.toThrow(new RegExp(`Merged, but issue #${issue} is still open(: boom)?$`));
       expect(verifyHistory(cwd, spec).events.at(-1)?.to).toBe('merged');
     }
   });
