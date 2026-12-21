@@ -183,12 +183,18 @@ export async function driveCommand(
             line.resumed = true;
           } else {
             const rail = rails.get(plan.role);
-            const packet = workflow(wt, schemas, 'next', [
-              id,
-              ...(recoveryStep && recover ? ['--recover', recover] : []),
-              ...(recoveryStep && escalate ? ['--escalate'] : []),
-              ...(rail ? ['--rail', rail] : []),
-            ]).data as Packet;
+            const packet = workflow(
+              wt,
+              schemas,
+              'next',
+              [
+                id,
+                ...(recoveryStep && recover ? ['--recover', recover] : []),
+                ...(recoveryStep && escalate ? ['--escalate'] : []),
+                ...(rail ? ['--rail', rail] : []),
+              ],
+              root,
+            ).data as Packet;
             const tool = packet.rail === 'openai' ? 'codex' : 'claude';
             line.tool = tool;
             const run = await runCommand(
@@ -204,6 +210,7 @@ export async function driveCommand(
                   : []),
               ],
               {
+                modelsRoot: root,
                 ...(options.launcher ? { launcher: options.launcher } : {}),
                 ...(options.exporter ? { exporter: options.exporter } : {}),
                 ...(options.env ? { env: options.env } : {}),
@@ -220,7 +227,7 @@ export async function driveCommand(
             }
           }
           if (stopMessage === null) {
-            const submitted = workflow(wt, schemas, 'submit', [id]);
+            const submitted = workflow(wt, schemas, 'submit', [id], root);
             line.exit_code = submitted.exitCode === 0 ? 0 : 1;
           }
         } else if (plan.kind === 'publish') {

@@ -192,3 +192,7 @@ or Codex JSONL with a `turn.completed` event for `codex`.
 The factory publishes `docs/checkpoints/SPEC-NNN.json` after each transition, next to the ledger. A
 generated checkpoint of the active spec does not count as a dirty file for resume or gates. A session
 that changes it has the original bytes restored and its run fails; other dirty files are still refused.
+
+## Models come from the factory checkout
+
+Drive takes every assignment model, the escalation model (`tiers.large`) and the default rail from the `models.yaml` of the checkout where it runs, never from the spec worktree. A missing or invalid factory `models.yaml` exits 1 naming its path, before any session or ledger write.

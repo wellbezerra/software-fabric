@@ -87,6 +87,7 @@ export function makePacket(
   rail?: Rail,
   recoverClass?: Recovery,
   escalateRequested = false,
+  modelsRoot = root,
 ): Packet {
   const stored =
     recoverClass === undefined && event.to === 'blocked'
@@ -99,8 +100,15 @@ export function makePacket(
     if (problem) throw new LedgerError(problem);
   }
   const role = roleFor(event, recover);
-  const path = join(root, 'models.yaml');
-  const { doc, problems } = checkModelsText(schemas, path, read(path));
+  // Models come from the factory checkout, never from the spec worktree (SPEC-046).
+  const path = join(modelsRoot, 'models.yaml');
+  let text: string;
+  try {
+    text = read(path);
+  } catch {
+    throw new LedgerError(`${path}: cannot read the factory models.yaml`);
+  }
+  const { doc, problems } = checkModelsText(schemas, path, text);
   if (!doc || problems.length > 0) throw new LedgerError(problems.join('\n'));
   const selected = rail ?? doc.default_rail;
   if (escalate && recover !== 'test')
@@ -143,6 +151,20 @@ export function makePacket(
   };
   if (!schemas.get('packet.v1')?.(packet)) throw new LedgerError('invalid assignment packet');
   return packet;
+}
+
+/** The packet the factory would issue again for a stored one, with models from `modelsRoot`. */
+export function reissue(
+  root: string,
+  schemas: SchemaSet,
+  spec: ReturnType<typeof readSpec>,
+  event: LedgerEvent,
+  tip: string,
+  stored: Packet,
+  modelsRoot = root,
+): Packet {
+  const { base_sha: sha, rail } = stored;
+  return makePacket(root, schemas, spec, event, tip, sha, rail, undefined, false, modelsRoot);
 }
 
 export function packetPath(root: string, id: string, tip: string): string {

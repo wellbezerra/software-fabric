@@ -109,6 +109,7 @@ function next(
   rail?: Rail,
   recover?: Recovery,
   escalate = false,
+  modelsRoot = root,
 ) {
   const spec = readSpec(root, schemas, id);
   let { events, tip, last } = snapshot(root, id);
@@ -136,6 +137,7 @@ function next(
     rail ?? existing?.rail,
     recover,
     escalate,
+    modelsRoot,
   );
   requireIndependent(events, packet, recover);
   if (existing) {
@@ -188,7 +190,13 @@ function implementationChanges(
   }
 }
 
-function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure) {
+function submit(
+  root: string,
+  schemas: SchemaSet,
+  id: string,
+  failure?: Failure,
+  modelsRoot = root,
+) {
   const spec = readSpec(root, schemas, id);
   const { events, last, tip } = snapshot(root, id);
   requireApprovedScope(events, spec.digest);
@@ -210,6 +218,7 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
       packet.rail,
       recover,
       packet.escalated === true,
+      modelsRoot,
     ),
   );
   if (failure && role !== 'validator')
@@ -288,7 +297,14 @@ function submit(root: string, schemas: SchemaSet, id: string, failure?: Failure)
   return { data: status(root, id), exitCode: event.to === 'blocked' ? 1 : 0 };
 }
 
-export function workflow(root: string, schemas: SchemaSet, command: Command, args: string[]) {
+/** `modelsRoot` is the factory checkout whose models.yaml decides models (default: `root`). */
+export function workflow(
+  root: string,
+  schemas: SchemaSet,
+  command: Command,
+  args: string[],
+  modelsRoot = root,
+) {
   const [id, ...rest] = args;
   if (!id || !/^SPEC-\d{3}$/.test(id)) throw new LedgerError('expected SPEC-NNN', 2);
   if (command === 'status') {
@@ -338,10 +354,10 @@ export function workflow(root: string, schemas: SchemaSet, command: Command, arg
       throw new LedgerError('--recover must be test or implementation', 2);
     if (escalate && recover !== 'test')
       throw new LedgerError('--escalate requires --recover test', 2);
-    return { data: next(root, schemas, id, rail, recover, escalate), exitCode: 0 };
+    return { data: next(root, schemas, id, rail, recover, escalate, modelsRoot), exitCode: 0 };
   }
   const failure = options(rest, ['--failure']).get('--failure');
   if (failure !== undefined && failure !== 'implementation' && failure !== 'test')
     throw new LedgerError('--failure must be implementation or test', 2);
-  return submit(root, schemas, id, failure);
+  return submit(root, schemas, id, failure, modelsRoot);
 }
