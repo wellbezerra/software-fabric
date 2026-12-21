@@ -50,7 +50,7 @@ export function makeFixture(front: Front = {}, config = 'armed: true\n'): Fixtur
   writeFileSync(join(cwd, 'models.yaml'), readFileSync(join(root, 'models.yaml')));
   cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), config);
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   git(cwd, 'init', '-q', '-b', 'fixture');
   git(cwd, 'add', '.');
   git(

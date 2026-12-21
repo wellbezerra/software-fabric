@@ -92,7 +92,7 @@ beforeEach(() => {
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
   cpSync(join(root, 'skills'), join(cwd, 'skills'), { recursive: true });
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   git('init', '-q', '-b', 'fixture');
   git('add', '.');
   git('-c', 'user.name=Fixture', '-c', 'user.email=f@example.test', 'commit', '-qm', 'fixture');

@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { checkBranch, checkFiles, type StagedFile } from '../../src/hooks/index.ts';
+import { project, serialize } from '../../src/checkpoint/index.ts';
+import {
+  checkBranch,
+  checkCheckpoints,
+  checkFiles,
+  type StagedFile,
+} from '../../src/hooks/index.ts';
+import { verifyHistory } from '../../src/ledger/index.ts';
 import { report } from './report.ts';
 
 function git(args: string[]): Buffer {
@@ -25,4 +32,17 @@ const files: StagedFile[] = paths.map((path) => {
   };
 });
 
-process.exitCode = report([...checkBranch(branch), ...checkFiles(files)]);
+function expectedCheckpoint(spec: string): string | null {
+  try {
+    const { events, tip } = verifyHistory(process.cwd(), spec);
+    return serialize(project(events, tip ?? ''));
+  } catch {
+    return null;
+  }
+}
+
+process.exitCode = report([
+  ...checkBranch(branch),
+  ...checkFiles(files),
+  ...checkCheckpoints(files, expectedCheckpoint),
+]);

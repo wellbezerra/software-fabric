@@ -129,7 +129,7 @@ function setupRepo() {
   // keeps the earlier haiku validator instead of the repository's (decision #43).
   writeFileSync(join(cwd, 'models.yaml'), fixtureModels);
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
-  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n');
+  writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
   writeFileSync(
     join(cwd, 'package.json'),
     JSON.stringify({
