@@ -7,8 +7,8 @@ const DECISION_43: Record<string, Record<string, string>> = {
     planner: 'claude-opus-5-5',
     implementer: 'claude-sonnet-5-5',
     validator: 'claude-opus-5-5',
-    reviewer: 'claude-haiku-5-5',
-    'pr-reviewer': 'claude-haiku-5-5',
+    reviewer: 'claude-opus-5-5',
+    'pr-reviewer': 'claude-opus-5-5',
   },
   openai: {
     planner: 'gpt-6.2-astra',
