@@ -110,16 +110,18 @@ The model of every role comes from `models.yaml`, per rail.
 
 ## Continuous run
 
-- The orchestrator works in a loop until the release pull request from `develop` to `main` is open:
-  it takes the next spec or bug, in severity order, delivers it through the factory, updates its
-  Status and continues without asking the owner between steps.
+- The orchestrating session drives the factory in a loop until the release pull request from
+  `develop` to `main` is open: it takes the next open bug in severity order, otherwise the next
+  approved spec, delivers it through the factory, updates its Status and continues without asking
+  the owner between steps.
 - Failures are corrected under Safety and R-17, within the round and budget limits.
-- The loop stops and asks the owner only for: a change to the rules, checks, ledger, approval
-  signing or branch protection; scope approval of a spec (specs are batched so the owner signs them
-  together); a budget raise; `--escalate`; a third validation round; or a bug exception for a
-  release.
-- Progress is recorded on the GitHub issues of the work. The owner reviews and merges the release
-  pull request.
+- Besides every stop that Safety requires, the loop stops and asks the owner for: a change to the
+  rules, checks, ledger, approval signing or branch protection; scope approval of a spec (specs
+  are batched so the owner signs them together); a budget raise; `--escalate`; a third validation
+  round; or a bug exception for a release.
+- Every open bug is fixed, or has an owner exception (R-29), before the release pull request is
+  opened. Progress is recorded on the GitHub issues of the work. The owner reviews and merges the
+  release pull request.
 
 ## Memory and resume
 
