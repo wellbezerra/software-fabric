@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -61,14 +62,24 @@ export async function skillsCopy(): Promise<string> {
   return skills;
 }
 
-/** An isolated temp copy of the whole repository (without git state, runs and node_modules). */
+/** The files git tracks in the repository and the working tree holds, relative to its root. */
+function trackedFiles(): string[] {
+  return execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' })
+    .split('\0')
+    .filter((path) => path !== '' && !/(^|\/)(\.git|\.factory|node_modules)(\/|$)/.test(path))
+    .filter((path) => existsSync(join(repo, path)));
+}
+
+/** An isolated temp copy of the repository's tracked files (no git state, runs or node_modules). */
 export async function repoCopy(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'factory-spec017-repo-'));
   cases.push(dir);
-  await cp(repo, dir, {
-    recursive: true,
-    filter: (src) => !/(^|[\\/])(\.git|\.factory|node_modules)([\\/]|$)/.test(relative(repo, src)),
-  });
+  await Promise.all(
+    trackedFiles().map(async (path) => {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await cp(join(repo, path), join(dir, path));
+    }),
+  );
   await symlink(join(repo, 'node_modules'), join(dir, 'node_modules'));
   return dir;
 }

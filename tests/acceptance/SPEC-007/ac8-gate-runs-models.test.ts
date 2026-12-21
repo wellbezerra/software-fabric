@@ -1,15 +1,15 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDir,
@@ -20,23 +20,20 @@ import {
   withRoleField,
 } from './support.ts';
 
-// The repository as a whole: every top-level entry except node_modules and .git, and within tests/
-// everything except the acceptance and integration suites (they are not part of the gate).
-const EXCLUDED_TOP = new Set(['node_modules', '.git']);
-const EXCLUDED_PATHS = new Set([
-  join(REPO_ROOT, 'tests', 'acceptance'),
-  join(REPO_ROOT, 'tests', 'integration'),
-]);
-const COPIED = readdirSync(REPO_ROOT).filter((name) => !EXCLUDED_TOP.has(name));
+// The repository as a whole: every file git tracks (so no untracked local state), except the
+// acceptance and integration suites (they are not part of the gate).
+const EXCLUDED_DIRS = ['tests/acceptance/', 'tests/integration/'];
+const COPIED = execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' })
+  .split('\0')
+  .filter((path) => path !== '' && !EXCLUDED_DIRS.some((excluded) => path.startsWith(excluded)))
+  .filter((path) => existsSync(join(REPO_ROOT, path)));
 
 /** A temp copy of the repository with node_modules symlinked and the given models.yaml text. */
 function gateCopy(modelsText: string): string {
   const dir = createDir('spec007-gate-');
-  for (const name of COPIED) {
-    cpSync(join(REPO_ROOT, name), join(dir, name), {
-      recursive: true,
-      filter: (src) => !EXCLUDED_PATHS.has(src),
-    });
+  for (const path of COPIED) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    cpSync(join(REPO_ROOT, path), join(dir, path));
   }
   symlinkSync(join(REPO_ROOT, 'node_modules'), join(dir, 'node_modules'), 'dir');
   spawnSync('git', ['init', '-q'], { cwd: dir });
