@@ -27,3 +27,14 @@ telemetry on, `factory.skill_version` is a resource attribute for Claude Code an
 the Codex export.
 
 Inside the Claude Code sandbox the gates work as is: the vitest scripts use `--configLoader native` so Vite writes no temp file under `node_modules`, and Biome skips the sandbox placeholders (`.mcp.json`, `.claude`, `.vscode`, `.idea`).
+
+## Project skills
+
+Apart from the role skills, `.agents/skills/` holds third-party skills for Codex, and `.claude/skills/`
+holds equal copies for Claude Code (copies, not links: some suites copy every tracked file one by one).
+`AGENTS.md` says when to use each. `factory skills check` does not cover them, `factory run` does not put
+them in a prompt, and Biome skips `.agents` so the files stay equal to the hashes in `skills-lock.json`. To
+update them, run `npx skills@latest update` on a branch, check that `diff -r .agents/skills .claude/skills`
+prints nothing, and read the diff before merging: a skill runs with the permissions of the session that
+loads it.
+
