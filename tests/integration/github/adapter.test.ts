@@ -49,6 +49,9 @@ function adapter(routes: Record<string, Handler>) {
 }
 
 const run = (over: Record<string, unknown> = {}) => ({
+  run_number: 1,
+  status: 'completed',
+  conclusion: 'success',
   check_suite_id: 9,
   head_sha: sha,
   head_branch: branch,
@@ -176,6 +179,37 @@ describe('GitHubDelivery requiredChecks', () => {
     });
     await b.delivery.verifyIdentity(config);
     await expect(b.delivery.requiredChecks(prView)).rejects.toThrow(/truncated/);
+  });
+});
+
+describe('GitHubDelivery requiredChecks newest run', () => {
+  const old = (name: string) => check(name, { check_suite_id: 1, check_suite: { id: 1 } });
+  it('ignores the checks of older runs, green or red', async () => {
+    const { delivery } = adapter(
+      checksRoutes(
+        [
+          run({ run_number: 5, check_suite_id: 5 }),
+          run({ run_number: 2, check_suite_id: 1 }),
+          run({ run_number: 10 }),
+        ],
+        [old('gate'), check('gate'), check('commits')],
+      ),
+    );
+    await delivery.verifyIdentity(config);
+    const result = await delivery.requiredChecks(prView);
+    expect(result.map((c) => c.name)).toEqual(['gate', 'commits']);
+  });
+
+  it('refuses a current run that is not successful once its checks pass', async () => {
+    for (const over of [{ status: 'in_progress', conclusion: null }, { conclusion: 'failure' }]) {
+      const { delivery } = adapter(
+        checksRoutes([run({ run_number: 7, ...over })], [check('gate'), check('commits')]),
+      );
+      await delivery.verifyIdentity(config);
+      await expect(delivery.requiredChecks(prView)).rejects.toThrow(
+        'CI run 7 of the reviewed head is not successful',
+      );
+    }
   });
 });
 
