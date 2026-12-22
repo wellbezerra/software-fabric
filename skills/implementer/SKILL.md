@@ -55,17 +55,18 @@ In a recovery (the prompt has a Recovery section), fix the implementation named 
 
 ## Update
 
-In an update (the prompt has an Update section), develop conflicts with the spec branch. Run
-`git merge --no-ff --no-commit <develop SHA>` with the recorded SHA, resolve only the listed files,
-commit the merge with a Conventional Commits message, run `npm run gate:fast` and report READY. The
-merge commit must have the packet's `base_sha` as first parent. Change no other path and never touch
-`tests/acceptance/`. Declare no deviations. If a wider fix is needed, run `git merge --abort`, leave
-HEAD at `base_sha` with a clean checkout and report BLOCKED with the reason in `notes`.
+In an update (the prompt has an Update section), the factory has already started the merge of the
+recorded develop SHA: it is in progress, with conflict markers in the listed files. Resolve only the
+listed files and run `git add` on them. Run `npm run gate:fast`, then commit once with the subject
+`chore(SPEC-NNN): merge develop into the spec branch` and report READY. To delete a listed file, run
+`git rm --cached` on it. Change no other path and never touch `tests/acceptance/`. Declare no
+deviations. If a wider fix is needed, commit nothing and report BLOCKED with the reason in `notes`;
+the factory undoes the merge. Give no `git merge` command: the session has none.
 
 ## Never
 
 - Never write or edit acceptance tests (R-23).
 - Never merge a pull request, push, force push or edit the ledger (R-11, Safety rules).
-- Never run `git merge` except of the recorded develop SHA in an update packet.
+- Never run `git merge`: in an update the factory starts the merge.
 - Never read `.env` files or put secrets in code, logs or messages (R-18).
 - Never write outside the packet writes or the result path.

@@ -40,8 +40,9 @@ it.each([
   [
     'not a merge of the parents',
     (call: LaunchSpec, packet: Packet) => {
+      git(call.cwd, 'merge', '--quit');
       resolved(call);
-      commitAll(call.cwd, 'chore(SPEC-009): not a merge');
+      commitAll(call.cwd, 'chore(SPEC-009): merge develop into the spec branch');
       return result(call, packet);
     },
     'is not a merge of',
@@ -95,7 +96,7 @@ it.each([
       commitAll(call.cwd, 'merge develop into the branch');
       return result(call, packet);
     },
-    'commit message header',
+    'commit subject must start with "chore(SPEC-009): merge develop"',
   ],
   [
     'a git-style Merge header',
@@ -105,7 +106,7 @@ it.each([
       commitAll(call.cwd, 'Merge develop into the spec branch');
       return result(call, packet);
     },
-    'commit message header',
+    'commit subject must start with "chore(SPEC-009): merge develop"',
   ],
   [
     'BLOCKED with HEAD moved',
@@ -115,14 +116,6 @@ it.each([
       return result(call, packet, { status: 'BLOCKED', notes: 'wider fix' });
     },
     'is BLOCKED but HEAD moved',
-  ],
-  [
-    'BLOCKED with a merge in progress',
-    (call: LaunchSpec, packet: Packet) => {
-      mergeDevelop(call, packet);
-      return result(call, packet, { status: 'BLOCKED', notes: 'wider fix' });
-    },
-    'leaves a merge in progress',
   ],
 ])('AC5 refuses %s before any gate or ledger write', async (_name, update, message) => {
   const { outcome } = await updateWith(update);

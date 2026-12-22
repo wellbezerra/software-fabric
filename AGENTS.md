@@ -81,7 +81,8 @@ The model of every role comes from `models.yaml`, per rail.
 - **Planner**: writes specs and their Expected files. Never writes product code.
 - **Implementer**: writes code, unit and integration tests, and docs inside the spec's Expected
   files. Never writes acceptance tests, never merges a pull request, never edits the ledger. In an
-  update packet it merges the recorded `develop` SHA into the spec branch and resolves the conflicts.
+  update packet the factory starts the merge of the recorded `develop` SHA; the implementer resolves
+  the conflicts and commits it.
 - **Validator**: runs in a blind phase, with a model different from the implementer. Writes
   acceptance tests under `tests/acceptance/SPEC-NNN/` from the spec alone. Never reads the
   implementation and never edits code.

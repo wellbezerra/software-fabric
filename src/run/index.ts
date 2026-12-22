@@ -26,6 +26,7 @@ import { loadSkill } from '../skills/index.ts';
 import { checkPacket, loadPacket, packetPath, reissue, updateOf } from '../workflow/assignment.ts';
 import { requireApprovedScope, snapshot } from '../workflow/index.ts';
 import { armed, readSpec } from '../workflow/repository.ts';
+import { returnToBase, settleUpdate, startUpdateMerge } from '../workflow/update.ts';
 import { buildCodexArgs, parseCodexStream } from './codex.ts';
 import { buildTraceRequest, defaultExporter } from './export.ts';
 import { guardFile } from './guard.ts';
@@ -299,6 +300,8 @@ export async function runCommand(
     const suffix = options.suffix ?? (() => randomBytes(2).toString('hex'));
     const named = (hex: string) => `${tip}-${stamp}-${hex}-${role}`;
     const base = named(suffix());
+    // An update session starts inside the merge of develop, which the factory started for it.
+    if (packet.update) startUpdateMerge(worktree, packet);
     const prompt = buildPrompt(packet, resultFile, skill.body, pr);
     const headBefore = headOf(worktree);
     const ignoredBefore = snapshotIgnored(worktree);
@@ -361,6 +364,8 @@ export async function runCommand(
       launchError = error;
     }
     const endedAt = now();
+    // An update checkout is settled before anything reads what the session changed.
+    settleUpdate(worktree, packet);
 
     // In the spec checkout the session shares the factory files: put the ledger back and flag any
     // change to `.factory/` other than the result file, whatever the way the session ended.
@@ -410,6 +415,11 @@ export async function runCommand(
       result.valid && problem === null && !outcome.spawnError,
     );
     // Tampering or an invalid result: it never stays resumable. It moves to `.factory/quarantine`.
+    const quarantineResult = () => {
+      const quarantine = join(root, '.factory/quarantine', id);
+      mkdirSync(quarantine, { recursive: true });
+      renameSync(resultFile, join(quarantine, `${base}.json`));
+    };
     if (
       (violations.length > 0 ||
         ledgerChanged ||
@@ -417,11 +427,10 @@ export async function runCommand(
         problem !== null ||
         refusal !== null) &&
       existsSync(resultFile)
-    ) {
-      const quarantine = join(root, '.factory/quarantine', id);
-      mkdirSync(quarantine, { recursive: true });
-      renameSync(resultFile, join(quarantine, `${base}.json`));
-    }
+    )
+      quarantineResult();
+    // No result to submit: an update has nothing to keep, so its merge is undone.
+    if (packet.update && !existsSync(resultFile)) returnToBase(worktree, packet);
     if (launchError !== undefined) {
       if (problem !== null) {
         const note = `${problem}; the result was quarantined`;
@@ -503,6 +512,10 @@ export async function runCommand(
     const warned = (text?: string) => [text, ...warnings].filter(Boolean).join('\n') || undefined;
     const after = budgetReport(root, schemas, id, state.events);
     if (exhausted(after)) {
+      if (packet.update) {
+        if (existsSync(resultFile)) quarantineResult();
+        returnToBase(worktree, packet);
+      }
       blockForBudget(root, id, state.last.issue, tip, after);
       const note = `${exhaustedMessage(after)}; the spec is blocked until factory raise`;
       return {

@@ -4,14 +4,13 @@ import { expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
-it('the implementer skill allows git merge only in an update packet and never merges a PR', () => {
+it('the implementer skill leaves the merge to the factory and never merges a PR', () => {
   const skill = read('../../../skills/implementer/SKILL.md');
   expect(skill).toContain('## Update');
-  expect(skill).toContain('git merge --no-ff --no-commit <develop SHA>');
+  expect(skill).not.toContain('git merge --no-ff');
+  expect(skill).toContain('chore(SPEC-NNN): merge develop into the spec branch');
   expect(skill).toContain('Never merge a pull request');
-  expect(skill).toContain(
-    'Never run `git merge` except of the recorded develop SHA in an update packet',
-  );
+  expect(skill).toContain('Never run `git merge`');
   expect(skill).not.toMatch(/Never merge, push/);
 });
 

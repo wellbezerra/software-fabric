@@ -53,13 +53,14 @@ When drive finds that a spec in `reviewing` or `awaiting_merge` conflicts with d
 appends `implementing` with `update` `{develop_sha, files}` (role `planner`, model and tool `factory`,
 `sha` the reviewed head). In that state `next` issues an implementer packet that carries the same
 `update`, with `base_sha` the head and `writes` only the `update` files; a budget raise does not change
-it. The implementer merges `develop_sha`, resolves the files, commits the merge with a Conventional
-Commits message and runs `gate:fast`; a wider fix reports BLOCKED. `next` and `submit` refuse the
+it. The factory starts the merge of `develop_sha` before the session; the implementer resolves the files,
+runs `git add` and `gate:fast` and commits once; a wider fix commits nothing and reports BLOCKED. `next` and `submit` refuse the
 delivery before any gate or ledger write, with a message starting `update delivery`, unless:
 
 - a READY delivery is a merge commit with parents `base_sha` then `develop_sha`; outside the writes every
   path at HEAD (presence included) equals git's automatic merge of the parents; `tests/acceptance/SPEC-NNN`
-  equals the first parent's; the result declares no deviations; the message is Conventional Commits;
+  equals the first parent's; the result declares no deviations; the subject starts with `chore(SPEC-NNN): merge develop`, else the refusal is
+  `update delivery commit subject must start with "chore(SPEC-NNN): merge develop"`;
 - a BLOCKED delivery leaves HEAD at `base_sha`, a clean checkout and no merge in progress.
 
 `submit` then runs `gate:full` at the merge commit and appends `implementing` to `reviewing` (exit 0 and

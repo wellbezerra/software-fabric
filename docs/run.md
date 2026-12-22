@@ -41,8 +41,14 @@ ledger only to block on the cost ceiling.
   not to the globs, and `git add` with force cannot be fully denied by prefix rules, so this check is
   the enforcement.
 - Update packet: the prompt gets an Update section naming the develop SHA, the files and the task, and
-  the Claude settings also allow `git merge`. The merge brings paths outside the `writes`; those equal to
-  git's automatic merge are not violations. A delivery that is not the checked merge of `base_sha` and
+  the Claude settings no longer allow `git merge`. Right before the session `run` returns the checkout to
+  `base_sha` (HEAD, index and tracked files reset, untracked files deleted, ledger and checkpoint bytes kept) and
+  starts the merge of the develop SHA with no commit and no hooks, so the session starts with `MERGE_HEAD` at
+  the develop SHA and exactly the `update` files unmerged; otherwise `run` refuses with
+  `cannot start the update merge of <D>: <reason>`, with no session and no ledger event. After the session,
+  before it lists the changes, `run` returns to base when HEAD is still at `base_sha`, or else deletes each listed
+  file that HEAD no longer has; a run that leaves no result to submit also returns to base. The merge brings
+  paths outside the `writes`; those equal to git's automatic merge are not violations. A delivery that is not the checked merge of `base_sha` and
   the develop SHA fails the run with a message starting `update delivery` and its result is quarantined
   (docs/workflow.md).
 - Code: `runCommand(..., { launcher, exporter })` takes a `Launcher` and a `TraceExporter` (`src/run/types.ts`).

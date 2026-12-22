@@ -11,6 +11,7 @@ import { deliveryCommand } from '../workflow/delivery.ts';
 import { requireApprovedScope, snapshot, workflow } from '../workflow/index.ts';
 import { syncAfterTransition } from '../workflow/project.ts';
 import { armed, exists, readSpec } from '../workflow/repository.ts';
+import { settleUpdate } from '../workflow/update.ts';
 import { ensureSpecCheckout } from './checkout.ts';
 import { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
 import {
@@ -211,6 +212,7 @@ export async function driveCommand(
         if (plan.kind === 'session') {
           const saved = savedResult(wt, schemas, id);
           if (saved) {
+            settleUpdate(wt, saved);
             refuseDirtyResume(wt, id);
             line.tool = saved.rail === 'openai' ? 'codex' : 'claude';
             line.resumed = true;

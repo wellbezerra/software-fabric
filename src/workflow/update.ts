@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { matchesGlob } from 'node:path/posix';
@@ -120,6 +120,9 @@ export function updateDeliveryProblem(
   if (!isMergeOf(root, sha, packet.base_sha, update.develop_sha))
     return refuse(`is not a merge of ${packet.base_sha} and ${update.develop_sha}`);
   const message = git(root, ['log', '-1', '--format=%B', sha]).stdout;
+  const wanted = `chore(${packet.spec}): merge develop`;
+  if (!(message.split('\n').find((line) => line.trim() !== '') ?? '').startsWith(wanted))
+    return refuse(`commit subject must start with "${wanted}"`);
   const problems = checkMessage(message);
   const header = message.split('\n').find((line) => line.trim() !== '') ?? '';
   // checkMessage lets git's own "Merge ..." headers through; an update merge must be Conventional.
@@ -177,4 +180,82 @@ export function mergedPaths(root: string, packet: Packet): Set<string> {
     return new Set();
   }
   return exempt;
+}
+
+const FACTORY_DIRS = ['docs/ledger', 'docs/checkpoints'];
+
+/** The bytes of every ledger and checkpoint file of the checkout, keyed by path. */
+function factoryFiles(root: string): Map<string, Buffer> {
+  const found = new Map<string, Buffer>();
+  const walk = (dir: string) => {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(join(root, dir), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) found.set(path, readFileSync(join(root, path)));
+    }
+  };
+  for (const dir of FACTORY_DIRS) walk(dir);
+  return found;
+}
+
+/**
+ * Returns the checkout to the packet `base_sha`: HEAD, index and tracked files go back, untracked
+ * files that git does not ignore are deleted, and the ledger and checkpoint files keep their bytes.
+ */
+export function returnToBase(root: string, packet: Packet): void {
+  const kept = factoryFiles(root);
+  const reset = git(root, ['reset', '--hard', '--quiet', packet.base_sha]);
+  if (reset.status !== 0)
+    throw new LedgerError(`cannot return to ${packet.base_sha}: ${reset.stderr.trim()}`);
+  const clean = git(root, ['clean', '-fdq', ...FACTORY_DIRS.flatMap((dir) => ['-e', dir])]);
+  if (clean.status !== 0)
+    throw new LedgerError(`cannot clean the checkout: ${clean.stderr.trim()}`);
+  for (const [path, bytes] of kept) {
+    const file = join(root, path);
+    if (!existsSync(file) || !readFileSync(file).equals(bytes)) writeFileSync(file, bytes);
+  }
+}
+
+/**
+ * Starts the merge of the recorded develop SHA: returns to base, then merges it with no commit and
+ * no hooks. Refuses (and returns to base) when the merge cannot start or its unmerged paths are
+ * not exactly the `update` files.
+ */
+export function startUpdateMerge(root: string, packet: Packet): void {
+  const update = packet.update;
+  if (!update) return;
+  const refuse = (reason: string): never => {
+    returnToBase(root, packet);
+    throw new LedgerError(`cannot start the update merge of ${update.develop_sha}: ${reason}`, 1);
+  };
+  returnToBase(root, packet);
+  const merged = git(root, ['merge', '--no-ff', '--no-commit', '--no-verify', update.develop_sha]);
+  const unmerged = names(git(root, ['diff', '--name-only', '--diff-filter=U', '-z']).stdout).sort();
+  const wanted = [...update.files].sort();
+  if (merged.status !== 0 && unmerged.length === 0)
+    refuse((merged.stderr || merged.stdout).trim() || 'git merge failed');
+  if (unmerged.join('\0') !== wanted.join('\0'))
+    refuse(`unmerged paths are [${unmerged.join(', ')}], not the update files`);
+}
+
+/**
+ * Settles an update checkout after its session: back to base when HEAD never moved, otherwise each
+ * listed file that HEAD no longer has is deleted from disk.
+ */
+export function settleUpdate(root: string, packet: Packet): void {
+  const update = packet.update;
+  if (!update) return;
+  if (head(root) === packet.base_sha) {
+    returnToBase(root, packet);
+    return;
+  }
+  for (const file of update.files)
+    if (git(root, ['cat-file', '-e', `HEAD:${file}`]).status !== 0)
+      rmSync(join(root, file), { force: true });
 }
