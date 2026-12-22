@@ -50,9 +50,9 @@ describe('models check and get', () => {
   const roles = ['planner', 'implementer', 'validator', 'reviewer', 'pr-reviewer'];
   const expected: Record<string, string[]> = {
     claude: [
-      'claude-opus-5-5',
+      'claude-opus-5-6',
       'claude-sonnet-5-5',
-      'claude-haiku-5-5',
+      'claude-opus-5-5',
       'claude-opus-5-5',
       'claude-opus-5-5',
     ],
@@ -67,7 +67,7 @@ describe('models check and get', () => {
   });
 
   it('defaults to the claude rail', () => {
-    expect(factory(root, 'models', 'get', 'planner').out.trim()).toBe('claude-opus-5-5');
+    expect(factory(root, 'models', 'get', 'planner').out.trim()).toBe('claude-opus-5-6');
   });
 
   it('refuses malformed files naming the key', () => {
@@ -75,7 +75,7 @@ describe('models check and get', () => {
       t.replace('tasks:', '  gemini:\n    planner: {model: x}\ntasks:'),
     );
     const b = variant('b.yaml', (t) =>
-      t.replace(/ {4}validator:\n {6}model: claude-haiku-5-5\n/, ''),
+      t.replace(/ {4}validator:\n {6}model: claude-opus-5-5\n/, ''),
     );
     const c = variant('c.yaml', (t) => t.replace('effort: high', 'effort: max'));
     expect([a.code, b.code, c.code]).toEqual([1, 1, 1]);
@@ -86,7 +86,7 @@ describe('models check and get', () => {
 
   it('refuses a validator or reviewer sharing an implementer model', () => {
     const a = variant('d.yaml', (t) =>
-      t.replace(/(validator:\n {6}model: )claude-haiku-5-5/, '$1claude-sonnet-5-5'),
+      t.replace(/(validator:\n {6}model: )claude-opus-5-5/, '$1claude-sonnet-5-5'),
     );
     const b = variant('e.yaml', (t) =>
       t.replace(
