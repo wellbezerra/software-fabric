@@ -12,6 +12,13 @@ export default defineConfig({
   envDir: false,
   test: {
     fsModuleCachePath: join(cacheRoot, 'modules'),
+    // Fixtures create Git repositories and merges; CI runners have no Git identity of their own.
+    env: {
+      GIT_AUTHOR_NAME: 'factory-test',
+      GIT_AUTHOR_EMAIL: 'factory-test@example.invalid',
+      GIT_COMMITTER_NAME: 'factory-test',
+      GIT_COMMITTER_EMAIL: 'factory-test@example.invalid',
+    },
     projects: [
       {
         extends: true,
