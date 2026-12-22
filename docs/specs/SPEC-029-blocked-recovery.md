@@ -26,7 +26,7 @@ M3, issue #96, split from #85. The ledger already allows `blocked → validating
 
 - `factory next SPEC-NNN --recover test|implementation [--rail <rail>]` is the only way to start a recovery. It is accepted only in `blocked` and refused for a budget block, which only an owner raise recovers.
 - The recovery class must match the block: a block already classified `test` or `implementation` accepts only that class. An unclassified block from `validating` accepts either class. A block from `implementing` accepts only `implementation`.
-- `--recover test` issues a validator packet whose writes are only `tests/acceptance/SPEC-NNN/**`. Its model must differ from the implementer's and from every earlier validator of the spec. `--recover implementation` issues an implementer packet with the spec's Expected files.
+- `--recover test` issues a validator packet whose writes are only `tests/acceptance/SPEC-NNN/**`. Its model must differ from the implementer's; it may equal an earlier validator's (#231, SPEC-058). `--recover implementation` issues an implementer packet with the spec's Expected files.
 - Submitting a recovery result appends exactly two ledger events in one locked operation. The first is the recovery transition (`blocked → validating` with the new validator assignment and the delivered HEAD, or `blocked → implementing`). The second is the normal outcome of that result with its gate. If the second cannot be written, neither is.
 - A test recovery needs a delivery that changes only the acceptance directory and moves HEAD. An implementation recovery follows the normal implementer write checks. The validation round advances as the ledger already defines.
 - Without `--recover`, `next` and `submit` keep refusing in `blocked`. `next` refuses `--recover` in any other state.
@@ -62,7 +62,7 @@ M3, issue #96, split from #85. The ledger already allows `blocked → validating
 ### AC4: Independent recovery validator
 
 - Given a test recovery
-- When the packet is issued or the result submitted with the implementer's model or an earlier validator's model
+- When the packet is issued with the implementer's model, or the result submitted with a model other than its packet's
 - Then it refuses and the ledger is unchanged
 - layer: integration
 - proof: assert command outcome and ledger bytes

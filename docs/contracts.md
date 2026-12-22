@@ -35,7 +35,7 @@ A spec is `docs/specs/SPEC-NNN-<slug>.md`: YAML-subset front matter (checked by 
 
 `models.yaml` holds the model of every role (`planner`, `implementer`, `validator`, `reviewer`, `pr-reviewer`) for each rail, `claude` and `openai`, with optional `effort` and `fallbacks`. Only the independence rule below reads `fallbacks`; no session runs on one. It also holds the `small`, `mid` and `large` tiers and the tier of each task. `schemas/models.v1.json` checks its shape and refuses unknown keys. `default_rail` picks the rail when none is given.
 
-Independence rule: in each rail, no model (primary or fallback) of the validator, reviewer or pr-reviewer is a model of the implementer. The same holds for the `model` of the results of one spec. An implementer result cannot list a path under `tests/acceptance/`, and in a pull request a commit that changes `tests/acceptance/` changes nothing else and only `tests/acceptance/<SPEC-NNN>/` for the `SPEC-NNN` in its subject scope (merge commits are skipped).
+Independence rule: in each rail, no model (primary or fallback) of the validator, reviewer or pr-reviewer is a model of the implementer. The same holds for the `model` of the results of one spec. A test-recovery validator must differ from the implementer only; it may reuse the model of an earlier validator in a fresh session. An implementer result cannot list a path under `tests/acceptance/`, and in a pull request a commit that changes `tests/acceptance/` changes nothing else and only `tests/acceptance/<SPEC-NNN>/` for the `SPEC-NNN` in its subject scope (merge commits are skipped).
 
 ```
 node scripts/factory.ts models check [--file <path>]

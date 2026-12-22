@@ -242,20 +242,16 @@ it('AC1 records a rejected recovered validation as blocked again', () => {
   expect(events().at(-1)).toMatchObject({ failure: 'test', round: 2 });
 });
 
-it('AC1 refuses a second recovery on either rail after a rejected recovery', () => {
+it('AC1 allows a second recovery on either rail with the same validator model', () => {
   blockedByValidation('test');
   const packet = next('--recover', 'test', '--rail', 'openai');
   acceptanceCommit('fixed.ts');
   writeResult(packet, rejected);
   expect(factory('submit', spec, '--failure', 'test').status).toBe(1);
-  // Every earlier validator is excluded from a second recovery, on either rail.
-  for (const rail of ['claude', 'openai']) {
-    const before = ledger();
-    const refused = factory('next', spec, '--recover', 'test', '--rail', rail);
-    expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain('model');
-    expect(ledger()).toBe(before);
-  }
+  // Earlier validators no longer exclude a recovery validator; only the implementer does.
+  const again = factory('next', spec, '--recover', 'test', '--rail', 'openai');
+  expect(again.status, again.stderr).toBe(0);
+  expect(JSON.parse(again.stdout)).toMatchObject({ role: 'validator', model: packet.model });
 });
 
 it('AC2 recovers a block from implementing', () => {
@@ -348,13 +344,17 @@ it('AC3 refuses a budget block and a block from implementing for test recovery',
   }
 });
 
-it('AC4 refuses the earlier validator model at issue', () => {
+it('SPEC-056 reuses the earlier validator model in a fresh session and submits it', () => {
   blockedByValidation();
-  const before = ledger();
-  const refused = factory('next', spec, '--recover', 'test');
-  expect(refused.status).toBe(1);
-  expect(refused.stderr).toContain('earlier validator');
-  expect(ledger()).toBe(before);
+  const round1 = events().findLast((event) => event.role === 'validator');
+  const packet = next('--recover', 'test');
+  expect(packet).toMatchObject({ role: 'validator', model: round1?.model });
+  acceptanceCommit('fixed.ts');
+  writeResult(packet, validated);
+  const done = factory('submit', spec);
+  expect(done.status, done.stderr).toBe(0);
+  expect(done.stderr).not.toContain('earlier validator');
+  expect(events().at(-2)?.validatorAssignment).not.toBe(events().at(-4)?.validatorAssignment);
 });
 
 it('AC5 refuses a test recovery that touches files outside the acceptance directory', () => {
@@ -470,9 +470,9 @@ it('SPEC-033 escalates on the selected rail', () => {
   expect(packet).toMatchObject({ rail: 'openai', model: 'gpt-6.2-astra', escalated: true });
 });
 
-it('SPEC-033 AC2 refuses a large model used by the implementer or an earlier validator', () => {
+it('SPEC-033 AC2 refuses a large model used by the implementer', () => {
   blockedByValidation();
-  for (const used of ['claude-sonnet-5-5', 'claude-haiku-5-5']) {
+  for (const used of ['claude-sonnet-5-5']) {
     const path = join(cwd, 'models.yaml');
     const text = readFileSync(path, 'utf8');
     writeFileSync(path, text.replace(`large: ${large}`, `large: ${used}`));

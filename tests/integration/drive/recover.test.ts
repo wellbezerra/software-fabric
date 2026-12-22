@@ -211,7 +211,7 @@ it('refuses --recover on a budget block before any step line', async () => {
   expect(second.calls).toEqual([]);
 });
 
-it('SPEC-033 AC2 drive --recover test --escalate refuses when the validator is the large model', async () => {
+it('SPEC-058 drive --recover test --escalate reuses the large validator model', async () => {
   useLargeValidator();
   await blockedByValidation();
   const { calls, launcher } = fakeLauncher();
@@ -219,9 +219,9 @@ it('SPEC-033 AC2 drive --recover test --escalate refuses when the validator is t
     launcher,
     transport: fakeTransport(head),
   });
-  expect(run.exitCode).toBe(1);
-  expect(calls).toEqual([]);
-  expect(run.stderr).toContain('claude-opus-5-6');
+  expect(run.exitCode, run.stderr).toBe(0);
+  expect(calls.map((call) => call.role)).toEqual(['validator', 'pr-reviewer']);
+  expect(run.stderr).not.toContain('earlier validator');
 });
 
 it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on the large model', async () => {

@@ -26,7 +26,7 @@ M3, issue #111. SPEC-029 requires the recovery validator's model to differ from 
 
 - `factory next SPEC-NNN --recover test --escalate [--rail <rail>]` issues the recovery validator packet with the model of the selected rail's `tiers.large` in `models.yaml`, instead of the rail's validator model. The rail is unchanged.
 - `--escalate` is accepted only together with `--recover test`. Any other use exits 2 and names the problem.
-- The independence rules of SPEC-029 still apply to the escalated model: if it equals the implementer's model or any earlier validator's model, `next` exits 1 naming the model and writes nothing.
+- The independence rule of SPEC-029 still applies to the escalated model: if it equals the implementer's model, `next` exits 1 naming the model and writes nothing. It may equal an earlier validator's model (#231, SPEC-058).
 - The packet records `escalated: true`; submit accepts the result only with the packet's model, as for any packet.
 - `factory drive SPEC-NNN --recover test --escalate` passes the option to the recovery step only. Later steps use the rail's normal models.
 - Without `--escalate`, behaviour is unchanged.
@@ -46,7 +46,7 @@ M3, issue #111. SPEC-029 requires the recovery validator's model to differ from 
 
 - Given a large tier model equal to the implementer's model, then one equal to an earlier validator's model
 - When next --recover test --escalate runs in each
-- Then it exits 1 naming the model, and the ledger and packets are unchanged
+- Then the first exits 1 naming the model with the ledger and packets unchanged, and the second issues its packet
 - layer: integration
 - proof: assert exit codes, stderr, ledger bytes and the packet directory
 

@@ -78,8 +78,8 @@ classified `test` or `implementation` accepts only that class; an unclassified b
 accepts either; a block from `implementing` accepts only `implementation`.
 
 - `--recover test` issues a validator packet that writes only `tests/acceptance/SPEC-NNN/**`. Its model
-  must differ from the implementer's and from every earlier validator of the spec (each ledger event
-  written by a validator), checked at issue and at submit. The delivery must change only the acceptance
+  must differ from the implementer's, checked at issue and at submit. It may equal an earlier validator's
+  model: the recovery is a fresh session (new validator assignment, changed HEAD). The delivery must change only the acceptance
   directory and move HEAD.
 - `--recover implementation` issues an implementer packet with the spec's Expected files and the normal
   write checks.
@@ -89,8 +89,8 @@ accepts either; a block from `implementing` accepts only `implementation`.
   cannot be written, neither is.
 - `--recover test --escalate` (owner's choice, never automatic) issues the validator packet with the
   selected rail's `tiers.large` model from `models.yaml` instead of the rail's validator model; the rail is
-  unchanged and the packet records `escalated: true`. The independence rules above still apply to that
-  model: if it equals the implementer's or an earlier validator's model, `next` exits 1 naming it and
+  unchanged and the packet records `escalated: true`. The implementer independence rule still applies to that
+  model: if it equals the implementer's model, `next` exits 1 naming it and
   writes nothing. A stored packet for the same tip is never reused with a different model: rerun with the
   same options or `next` refuses with a conflicting stored assignment. `--escalate` without
   `--recover test` exits 2, and so does a repeated `--escalate`. A rail without `tiers.large` fails the

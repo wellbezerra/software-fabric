@@ -21,27 +21,31 @@ const OPENAI_VALIDATOR = '    validator:\n      model: gpt-6-luna';
 describe('SPEC-029 AC4: independent recovery validator', () => {
   afterAll(cleanup);
 
+  // Owner decision #231 (SPEC-056): a test recovery may reuse an earlier validator's model in a
+  // fresh session, as long as it differs from the implementer.
   describe('test recovery packet on the earlier validator model', () => {
-    // The refusal leaves the ledger unchanged, so the control runs on the same fixture after it.
     let fx: Fixture;
-    let bytes: Buffer;
     beforeAll(async () => {
       fx = await openFixture();
       // Round one ran on the claude rail, whose validator model is claude-haiku-5-5.
       await blockedByValidation(fx);
-      bytes = await ledgerBytes(fx.dir);
     }, 60_000);
 
-    it('AC4: a test recovery packet on the earlier validator model is refused and the ledger is unchanged', async () => {
-      const refused = await nextPacket(fx, ['--recover', 'test']);
-      expect(refused.code).toBe(1);
-      expect(refused.stderr.length).toBeGreaterThan(0);
-      expect(refused.packet).toBeUndefined();
-      expect(await ledgerBytes(fx.dir)).toEqual(bytes);
+    it('AC4: a test recovery packet on the earlier validator model is issued (#231)', async () => {
+      const issued = await nextPacket(fx, ['--recover', 'test']);
+      expect(issued.code, issued.stderr).toBe(0);
+      expect(issued.packet?.model).toBe('claude-haiku-5-5');
     }, 10_000);
+  });
 
-    it('AC4: another rail then issues a test recovery packet on a different validator model', async () => {
-      // Control: a different validator model on another rail is accepted.
+  describe('test recovery packet on another rail', () => {
+    let fx: Fixture;
+    beforeAll(async () => {
+      fx = await openFixture();
+      await blockedByValidation(fx);
+    }, 60_000);
+
+    it('AC4: another rail issues a test recovery packet on a different validator model', async () => {
       const control = await nextPacket(fx, ['--recover', 'test', '--rail', 'openai']);
       expect(control.code, control.stderr).toBe(0);
       expect(control.packet?.model).not.toBe('claude-haiku-5-5');
@@ -74,7 +78,9 @@ describe('SPEC-029 AC4: independent recovery validator', () => {
 
   // Blocked spec with an issued recovery packet and an independent acceptance commit. Each split
   // case gets its own copy, because the accepted control changes the ledger.
-  describe('recovery result submitted with the earlier validator model', () => {
+  // The packet of this recovery is on the openai rail, so a claude-haiku-5-5 result does not
+  // match its assignment.
+  describe('recovery result submitted with a model other than its packet', () => {
     interface RecoveryState {
       fx: Fixture;
       packet: Packet;
@@ -104,7 +110,7 @@ describe('SPEC-029 AC4: independent recovery validator', () => {
         state = await recoverySetup();
       }, 60_000);
 
-      it('AC4: a recovery result submitted with the earlier validator model is refused and the ledger is unchanged', async () => {
+      it('AC4: a recovery result submitted with a model other than its packet is refused and the ledger is unchanged', async () => {
         const { fx, packet, bytes } = state;
         await writeResult(fx.dir, packet, {
           ...(await validatedBody(fx.dir)),
