@@ -14,8 +14,8 @@ instead of prompts.
 
 ## How a spec becomes a merged change
 
-A spec is one Markdown file with one objective and 1 to 8 acceptance criteria. The factory moves it
-along these paths. Two short waits, `approved` and `awaiting_merge`, are left out of the diagram:
+A spec is one Markdown file with one objective and 1 to 8 acceptance criteria. These are its main
+paths. Two short waits, `approved` and `awaiting_merge`, are left out of the diagram:
 
 ```mermaid
 stateDiagram-v2
@@ -23,26 +23,28 @@ stateDiagram-v2
     implementing --> validating: passes
     validating --> reviewing: passes
     reviewing --> merged: approved
-    reviewing --> implementing: findings or conflict
+    reviewing --> implementing: findings
     implementing --> blocked: fails
     validating --> blocked: fails
     blocked --> implementing: recovery
     blocked --> validating: recovery
 ```
 
-| State                      | Who acts                | What happens                                                                                            |
-| -------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| `draft`                    | Planner, then the owner | The planner writes the spec. The owner signs its exact text                                             |
-| `approved`, `implementing` | Implementer             | Writes the code, its unit and integration tests and the docs, only in the files the spec lists          |
-| `validating`               | Validator               | Writes acceptance tests from the spec alone, without reading the code. All must pass on their first run |
-| `reviewing`                | PR reviewer             | The factory opens the pull request into `develop`. The reviewer approves it or asks for changes         |
-| `awaiting_merge`           | The factory             | Merges the reviewed commit once CI is green on it                                                       |
+| State                      | Who acts                | What happens                                                                                                            |
+| -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `draft`                    | Planner, then the owner | The planner writes the spec. The owner signs its exact text                                                             |
+| `approved`, `implementing` | Implementer             | Writes the code, its unit and integration tests and the docs, only in the files the spec lists                          |
+| `validating`               | Validator               | Writes acceptance tests from the spec alone. Its instructions forbid reading the code. All must pass on their first run |
+| `reviewing`                | PR reviewer             | The factory opens the pull request into `develop`. The reviewer approves it or asks for changes                         |
+| `awaiting_merge`           | The factory             | Merges the reviewed commit once CI is green on it                                                                       |
 
 Not every spec goes straight through:
 
-- Review findings, or a conflict with `develop`, send it back to `implementing`.
-- A red gate, a failed validation or a spent budget moves it to `blocked`. It stays there until
-  someone chooses the recovery or, for a spent budget, the owner signs a raise.
+- Review findings send it back to `implementing`, and it is validated again.
+- A conflict with `develop` also sends it back, only to merge `develop` into its branch. When the
+  full gate is green, it returns straight to `reviewing`.
+- A red gate or a failed validation moves it to `blocked` until someone chooses the recovery.
+- A spent budget blocks it too, until the owner signs a raise. It then returns to the state it left.
 
 Four safeguards apply to every spec:
 
@@ -100,9 +102,11 @@ node scripts/factory.ts models get implementer  # prints the model of a role
 ## Deliver a spec
 
 ```sh
-# 1. Create the draft, write it, then check it
+# 1. On a branch of your own, create the draft, write it, check it and commit it
+git switch -c draft-101
 node scripts/factory.ts new SPEC-101 my-change --title 'My change' --milestone M5 --issue 42
 node scripts/factory.ts check docs/specs/SPEC-101-my-change.md
+git add docs/specs && git commit -m 'docs(SPEC-101): add the spec'
 
 # 2. The owner signs the challenge with an external signer and returns the token
 node scripts/factory.ts challenge SPEC-101 > /tmp/challenge.json
@@ -112,6 +116,8 @@ your-signer /tmp/challenge.json | node scripts/factory.ts approve SPEC-101
 node scripts/factory.ts drive SPEC-101
 ```
 
+- Do not skip the commit. `drive` works in a checkout of its own that starts from your `HEAD`, on
+  the branch `spec/101-my-change`, so give your branch another name.
 - Steps 2 and 3 need the environment variables listed under [Configuration](#configuration).
 - The challenge expires after 15 minutes. Once the spec is approved, the factory refuses any text
   that differs from the signed one.
@@ -119,8 +125,9 @@ node scripts/factory.ts drive SPEC-101
   from the ledger. For now it also stops at the merge while CI is still running
   ([#123](https://github.com/wellbezerra/software-fabric/issues/123)). Run it again when CI is
   green.
-- A `blocked` spec needs a decision: `drive SPEC-101 --recover implementation` sends it back to the
-  implementer, and `--recover test` asks a new validator for a new acceptance suite.
+- A `blocked` spec needs a decision. `drive SPEC-101 --recover implementation` sends it back to the
+  implementer. After a failed validation, `--recover test` can ask a new validator for a new
+  acceptance suite instead. A spent budget needs a raise, not a recovery.
 
 [Local workflow](docs/workflow.md) describes the token format and the manual steps.
 [Drive a spec to develop](docs/drive.md) describes every stop and recovery.
@@ -149,7 +156,7 @@ unreadable input.
 | `models.yaml`              | The model of each role on each rail                                                                                                                   |
 | `FACTORY_OWNER_PUBLIC_KEY` | Absolute path to the owner's public key, outside the checkout. `approve` and `raise` need it                                                          |
 | `GITHUB_APP_TOKEN`         | The App installation token. `drive`, `publish`, `merge`, `sync` and `release` need it. Agent sessions never receive it                                |
-| `LANGWATCH_OTEL_ENDPOINT`  | Optional. Where agent sessions send telemetry                                                                                                         |
+| `LANGWATCH_OTEL_ENDPOINT`  | Optional. Where agent sessions send telemetry. It also needs an ingest key, see [Run an assignment headless](docs/run.md)                             |
 
 ## Gates and tests
 
