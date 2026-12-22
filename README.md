@@ -19,7 +19,6 @@ along these paths. Two short waits, `approved` and `awaiting_merge`, are left ou
 
 ```mermaid
 stateDiagram-v2
-    direction LR
     draft --> implementing: signed
     implementing --> validating: passes
     validating --> reviewing: passes
