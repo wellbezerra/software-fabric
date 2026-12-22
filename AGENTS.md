@@ -107,7 +107,7 @@ copies.
 
 - `grilling`: settle an open scope or decision with the owner before writing it down.
 - `domain-modeling`: glossary terms and ADRs. An ADR keeps this repository's format, and a replaced
-  ADR is marked superseded, never deleted.
+  ADR is marked superseded. No ADR is ever deleted.
 - `to-spec`: turn a settled discussion into a spec. The output is a `spec.v1` made with `factory new`
   from `docs/specs/TEMPLATE.md`, not the skill's own template.
 - `to-tickets`: split a plan into issues of Project #6, each one spec sized (R-08).
@@ -117,7 +117,10 @@ copies.
 - `tdd`: how the implementer works. The acceptance criteria are the agreed seams.
 - `code-review`: review a change since `origin/develop`, against this file and its spec or issue.
 - `pr`: the pull request body, with the closing keyword of Tracking.
-- `teach`: lessons for the owner, always in a directory outside this checkout.
+- `teach`: lessons for the owner, always under the temp directory, never in this checkout.
+
+No skill applies its own state label, such as `ready-for-agent`: Project Status holds the state. When a
+skill asks for `/setup-matt-pocock-skills`, use this file instead.
 
 A factory session follows its role skill in `skills/` first, never waits for an answer from the
 owner, and never reads what its role must not see because a skill suggests it.
