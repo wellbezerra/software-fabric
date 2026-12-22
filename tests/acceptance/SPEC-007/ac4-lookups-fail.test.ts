@@ -17,6 +17,6 @@ describe('AC4: lookups fail loudly', () => {
   it('positive control: a known role on a known rail still exits 0', () => {
     const run = runFactory(['models', 'get', 'validator', '--rail', 'claude']);
     expect(run.status).toBe(0);
-    expect(run.stdout.trim()).toBe('claude-opus-5-5');
+    expect(run.stdout.trim()).toBe('claude-haiku-5-5');
   }, 10000);
 });

@@ -33,3 +33,12 @@ primary models.
   `claude-haiku-5-5`; a further recovery is refused by the round limit and the model list.
 - Before SPEC-055 merges, fallbacks have no runtime effect beyond the R-09 independence check.
 - This narrows ADR 0006: Haiku returns only for this role, by owner decision.
+
+## Temporary window (2026-12-22)
+
+- By owner decision, the Claude rail validator is temporarily `claude-haiku-5-5` (no fallbacks), so
+  SPEC-055 and SPEC-049 can recover with a validator independent of the earlier Opus one.
+- Only those two recoveries run during the window. Ordinary validation of other specs waits.
+- A follow-up change restores `claude-opus-5-5` with `fallbacks: [claude-haiku-5-5]` once SPEC-055
+  merges.
+- `--escalate` is still an owner stop.

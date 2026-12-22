@@ -37,6 +37,19 @@ function useHaikuValidator() {
   commitAll(fx.cwd, 'models');
 }
 
+/** The shipped validator is temporarily Haiku; refusal needs it equal to tiers.large (Opus). */
+function useOpusValidator() {
+  const file = join(fx.cwd, 'models.yaml');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      /(validator:\n {6}model: )claude-haiku-5-5/,
+      '$1claude-opus-5-5',
+    ),
+  );
+  commitAll(fx.cwd, 'models');
+}
+
 async function blockedByValidation() {
   fx.approve();
   const first = fakeLauncher({ validator: rejected });
@@ -199,6 +212,7 @@ it('refuses --recover on a budget block before any step line', async () => {
 });
 
 it('SPEC-033 AC2 drive --recover test --escalate refuses on the repository Claude rail', async () => {
+  useOpusValidator();
   await blockedByValidation();
   const { calls, launcher } = fakeLauncher();
   const run = await drive(['--recover', 'test', '--escalate'], {
