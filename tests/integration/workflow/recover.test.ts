@@ -125,8 +125,8 @@ function setupRepo() {
   mkdirSync(join(cwd, 'docs/specs'), { recursive: true });
   for (const file of ['docs/specs/TEMPLATE.md', 'docs/specs/SPEC-009-workflow-cli.md'])
     writeFileSync(join(cwd, file), readFileSync(join(root, file)));
-  // Escalation mechanics need a validator that differs from tiers.large, so the fixture
-  // keeps the earlier haiku validator instead of the repository's (decision #43).
+  // The fixture keeps the earlier haiku validator instead of the repository's (decision #43), so
+  // these cases do not depend on which Opus model the repository validates with.
   writeFileSync(join(cwd, 'models.yaml'), fixtureModels);
   writeFileSync(join(cwd, 'factory.yaml'), 'armed: true\n');
   writeFileSync(join(cwd, '.gitignore'), '/.factory/\n/docs/ledger/\n/docs/checkpoints/\n');
@@ -433,7 +433,7 @@ it('AC7 exits 2 for an unknown class or a missing value', () => {
   }
 });
 
-const large = 'claude-opus-5-5';
+const large = 'claude-opus-5-6';
 const packets = () => readdirSync(join(cwd, '.factory/packets', spec)).sort();
 
 it('SPEC-033 AC1 escalates a test recovery to the large model and submits it normally', () => {

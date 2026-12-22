@@ -64,7 +64,7 @@ describe('checkConfigIndependence', () => {
 describe('getModel', () => {
   const doc = checkModelsText(schemas, 'm', text).doc as ModelsFile;
   it('uses the default rail and an explicit one', () => {
-    expect(getModel(doc, 'planner')).toBe('claude-opus-5-5');
+    expect(getModel(doc, 'planner')).toBe('claude-opus-5-6');
     expect(getModel(doc, 'planner', 'openai')).toBe('gpt-6.2-astra');
   });
   it('returns null for an unknown role or rail', () => {

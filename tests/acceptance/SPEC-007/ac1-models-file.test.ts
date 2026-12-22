@@ -4,9 +4,9 @@ import { expectRealOutput, runFactory } from './support.ts';
 // Decision #43: the model of each role, per rail.
 const DECISION_43: Record<string, Record<string, string>> = {
   claude: {
-    planner: 'claude-opus-5-5',
+    planner: 'claude-opus-5-6',
     implementer: 'claude-sonnet-5-5',
-    validator: 'claude-haiku-5-5',
+    validator: 'claude-opus-5-5',
     reviewer: 'claude-opus-5-5',
     'pr-reviewer': 'claude-opus-5-5',
   },

@@ -25,7 +25,7 @@ const drive = (args: string[], extra: Parameters<typeof runDrive>[2] = {}) =>
   runDrive(fx.cwd, args, extra);
 const events = () => verifyHistory(fx.tree, spec).events;
 
-/** Escalation needs a validator that differs from tiers.large: use the earlier haiku one. */
+/** Keeps the earlier haiku validator, which differs from tiers.large whatever Opus model ships. */
 function useHaikuValidator() {
   const file = join(fx.cwd, 'models.yaml');
   writeFileSync(
@@ -37,14 +37,14 @@ function useHaikuValidator() {
   commitAll(fx.cwd, 'models');
 }
 
-/** The shipped validator is temporarily Haiku; refusal needs it equal to tiers.large (Opus). */
-function useOpusValidator() {
+/** The refusal needs a validator equal to tiers.large, which the repository no longer ships. */
+function useLargeValidator() {
   const file = join(fx.cwd, 'models.yaml');
   writeFileSync(
     file,
     readFileSync(file, 'utf8').replace(
-      /(validator:\n {6}model: )claude-haiku-5-5/,
-      '$1claude-opus-5-5',
+      /(validator:\n {6}model: )claude-opus-5-5/,
+      '$1claude-opus-5-6',
     ),
   );
   commitAll(fx.cwd, 'models');
@@ -211,8 +211,8 @@ it('refuses --recover on a budget block before any step line', async () => {
   expect(second.calls).toEqual([]);
 });
 
-it('SPEC-033 AC2 drive --recover test --escalate refuses on the repository Claude rail', async () => {
-  useOpusValidator();
+it('SPEC-033 AC2 drive --recover test --escalate refuses when the validator is the large model', async () => {
+  useLargeValidator();
   await blockedByValidation();
   const { calls, launcher } = fakeLauncher();
   const run = await drive(['--recover', 'test', '--escalate'], {
@@ -221,7 +221,7 @@ it('SPEC-033 AC2 drive --recover test --escalate refuses on the repository Claud
   });
   expect(run.exitCode).toBe(1);
   expect(calls).toEqual([]);
-  expect(run.stderr).toContain('claude-opus-5-5');
+  expect(run.stderr).toContain('claude-opus-5-6');
 });
 
 it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on the large model', async () => {
@@ -242,7 +242,7 @@ it('SPEC-033 AC3 drive --recover test --escalate runs the recovery validator on 
   expect(calls.map((call) => call.role)).toEqual(['validator', 'pr-reviewer']);
   const log = events();
   const at = log.findIndex((event) => event.from === 'blocked');
-  expect(log[at + 1]).toMatchObject({ to: 'reviewing', model: 'claude-opus-5-5' });
+  expect(log[at + 1]).toMatchObject({ to: 'reviewing', model: 'claude-opus-5-6' });
   // Later steps use the rail's normal models.
   expect(log.find((event) => event.role === 'pr-reviewer')?.model).toBe('claude-haiku-5-5');
   expect(log.at(-1)?.to).toBe('merged');
