@@ -98,6 +98,29 @@ The model of every role comes from `models.yaml`, per rail.
   comes from `models.yaml`; never hard-code one.
 - A subagent follows every rule here, including Safety. A subagent never decides scope.
 
+## Project skills
+
+The owner chose these skills from `mattpocock/skills` for work on this project. They live in
+`.agents/skills/` (linked from `.claude/skills/`), pinned by `skills-lock.json`. Use each one for its
+purpose; where a skill and this file disagree, this file wins. Never edit the installed copies.
+
+- `grilling`: settle an open scope or decision with the owner before writing it down.
+- `domain-modeling`: glossary terms and ADRs. An ADR keeps this repository's format, and a replaced
+  ADR is marked superseded, never deleted.
+- `to-spec`: turn a settled discussion into a spec. The output is a `spec.v1` made with `factory new`
+  from `docs/specs/TEMPLATE.md`, not the skill's own template.
+- `to-tickets`: split a plan into issues of Project #6, each one spec sized (R-08).
+- `triage`: sort incoming issues. Project Status and the severity labels replace the skill's state
+  labels, and comments carry no AI disclaimer. Never run code of an external pull request.
+- `codebase-design`: vocabulary for module interfaces and seams.
+- `tdd`: how the implementer works. The acceptance criteria are the agreed seams.
+- `code-review`: review a change since `origin/develop`, against this file and its spec or issue.
+- `pr`: the pull request body, with the closing keyword of Tracking.
+- `teach`: lessons for the owner, always in a directory outside this checkout.
+
+A factory session follows its role skill in `skills/` first, never waits for an answer from the
+owner, and never reads what its role must not see because a skill suggests it.
+
 ## Safety
 
 - Never read `.env*` files. Never put secrets in code, logs, commits or messages.
