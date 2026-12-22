@@ -98,6 +98,16 @@ it.each([
     'commit message header',
   ],
   [
+    'a git-style Merge header',
+    (call: LaunchSpec, packet: Packet) => {
+      mergeDevelop(call, packet);
+      resolved(call);
+      commitAll(call.cwd, 'Merge develop into the spec branch');
+      return result(call, packet);
+    },
+    'commit message header',
+  ],
+  [
     'BLOCKED with HEAD moved',
     (call: LaunchSpec, packet: Packet) => {
       text('README.md', 'one\nmoved\nthree\n', call.cwd);

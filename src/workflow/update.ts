@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { matchesGlob } from 'node:path/posix';
-import { checkMessage } from '../hooks/message.ts';
+import { COMMIT_TYPES, checkMessage } from '../hooks/message.ts';
 import { head } from '../ledger/git.ts';
 import { LedgerError } from '../ledger/index.ts';
 import type { Packet } from './assignment.ts';
@@ -119,7 +119,15 @@ export function updateDeliveryProblem(
       : refuse(`is BLOCKED but HEAD moved from ${packet.base_sha}`);
   if (!isMergeOf(root, sha, packet.base_sha, update.develop_sha))
     return refuse(`is not a merge of ${packet.base_sha} and ${update.develop_sha}`);
-  const problems = checkMessage(git(root, ['log', '-1', '--format=%B', sha]).stdout);
+  const message = git(root, ['log', '-1', '--format=%B', sha]).stdout;
+  const problems = checkMessage(message);
+  const header = message.split('\n').find((line) => line.trim() !== '') ?? '';
+  // checkMessage lets git's own "Merge ..." headers through; an update merge must be Conventional.
+  if (
+    problems.length === 0 &&
+    !new RegExp(`^(?:${COMMIT_TYPES.join('|')})(?:\\([^)]+\\))?!?: \\S`).test(header)
+  )
+    problems.push(`commit message header: "${header}" must be type(scope): subject`);
   if (problems.length > 0) return refuse(problems.join('; '));
   const suite = git(root, [
     'diff-tree',
