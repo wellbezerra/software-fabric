@@ -101,8 +101,9 @@ The model of every role comes from `models.yaml`, per rail.
 ## Project skills
 
 The owner chose these skills from `mattpocock/skills` for work on this project. They live in
-`.agents/skills/` (linked from `.claude/skills/`), pinned by `skills-lock.json`. Use each one for its
-purpose; where a skill and this file disagree, this file wins. Never edit the installed copies.
+`.agents/skills/` and, as equal copies, in `.claude/skills/`, pinned by `skills-lock.json`. Use each
+one for its purpose; where a skill and this file disagree, this file wins. Never edit the installed
+copies.
 
 - `grilling`: settle an open scope or decision with the owner before writing it down.
 - `domain-modeling`: glossary terms and ADRs. An ADR keeps this repository's format, and a replaced
