@@ -28,6 +28,9 @@ interface CheckRun {
   app: { id: number; slug: string } | null;
 }
 interface WorkflowRun {
+  run_number: number;
+  status: string;
+  conclusion: string | null;
   check_suite_id: number;
   head_sha: string;
   head_branch: string;
@@ -152,30 +155,61 @@ export class GitHubDelivery implements DeliveryTransport {
     const trustedWorkflow = isSha(baseWorkflow.sha) && baseWorkflow.sha === headWorkflow.sha;
     const { owner, repo } = this.#client.config;
     const repository = `${owner}/${repo}`.toLowerCase();
-    const suites = new Set(
-      result.workflow_runs
-        .filter(
-          (run) =>
-            run.event === 'pull_request' &&
-            run.head_sha === pr.headSha &&
-            run.head_branch === pr.headRef &&
-            run.path === '.github/workflows/ci.yml' &&
-            run.repository?.full_name.toLowerCase() === repository &&
-            run.head_repository?.full_name.toLowerCase() === repository,
-        )
-        .map((run) => run.check_suite_id),
+    const runs = result.workflow_runs.filter(
+      (run) =>
+        run.event === 'pull_request' &&
+        run.head_sha === pr.headSha &&
+        run.head_branch === pr.headRef &&
+        run.path === '.github/workflows/ci.yml' &&
+        run.repository?.full_name.toLowerCase() === repository &&
+        run.head_repository?.full_name.toLowerCase() === repository,
     );
-    return (await this.#checks(pr.headSha)).map((run) => ({
-      name: run.name,
-      headSha: run.head_sha,
-      conclusion: run.status === 'completed' ? run.conclusion : null,
-      trusted:
-        trustedWorkflow &&
-        run.app?.slug === 'github-actions' &&
-        run.app.id === 15368 &&
-        run.check_suite !== null &&
-        suites.has(run.check_suite.id),
-    }));
+    // The current run is the one with the highest run_number; older runs are superseded.
+    const current = runs.reduce<WorkflowRun | undefined>(
+      (best, run) => (best && best.run_number >= run.run_number ? best : run),
+      undefined,
+    );
+    const superseded = new Set(
+      runs.filter((run) => run !== current).map((run) => run.check_suite_id),
+    );
+    const checks = (await this.#checks(pr.headSha))
+      .filter(
+        (run) =>
+          !(
+            run.check_suite !== null &&
+            superseded.has(run.check_suite.id) &&
+            run.check_suite.id !== current?.check_suite_id
+          ),
+      )
+      .map((run) => ({
+        name: run.name,
+        headSha: run.head_sha,
+        conclusion: run.status === 'completed' ? run.conclusion : null,
+        trusted:
+          trustedWorkflow &&
+          run.app?.slug === 'github-actions' &&
+          run.app.id === 15368 &&
+          run.check_suite !== null &&
+          run.check_suite.id === current?.check_suite_id,
+      }));
+    const passes = (name: string) => {
+      const found = checks.filter((check) => check.name === name);
+      const [check] = found;
+      return (
+        found.length === 1 &&
+        check?.trusted === true &&
+        check.headSha === pr.headSha &&
+        check.conclusion === 'success'
+      );
+    };
+    if (
+      current &&
+      passes('gate') &&
+      passes('commits') &&
+      (current.status !== 'completed' || current.conclusion !== 'success')
+    )
+      throw new Error(`CI run ${current.run_number} of the reviewed head is not successful`);
+    return checks;
   }
 
   async postMergeGate(sha: string) {
