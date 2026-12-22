@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, diagnosticLines, repo, repoCopy } from './support.ts';
 
-/** Runs the unit project's skills tests inside a temp copy of the repository. */
+/**
+ * Runs the unit project's skills tests inside a temp copy of the repository. The native config
+ * loader keeps vitest from bundling the config into the shared `node_modules/.vite-temp`.
+ */
 function unitSkills(cwd: string): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -12,6 +15,8 @@ function unitSkills(cwd: string): Promise<{ code: number; output: string }> {
       [
         join(repo, 'node_modules/vitest/vitest.mjs'),
         'run',
+        '--configLoader',
+        'native',
         '--project',
         'unit',
         'tests/unit/skills',
