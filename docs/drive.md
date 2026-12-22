@@ -55,7 +55,7 @@ state alone (an owner gate aside) prints only on stderr; a run that starts on a 
 
 - `blocked` (implementation, test, budget or any other failure) stops with exit 1 and names it. Without
   `--recover`, drive never moves out of it and starts no session. With `--recover test|implementation` it runs
-  one recovery step from `blocked` (`next --recover`, the session of the validator or implementer, `submit`;
+  one recovery step from `blocked`; a test recovery validator may reuse an earlier validator's model in a fresh session but never the implementer's (`next --recover`, the session of the validator or implementer, `submit`;
   see docs/workflow.md) and then the normal loop; if that step ends blocked again, drive stops. Drive never
   picks the class itself. `--recover test --escalate` passes `--escalate` to that recovery step only (the validator runs on the rail's large tier model; see docs/workflow.md); later steps use the rail's normal models. `--escalate` without `--recover test` exits 2. `--recover` applies only to the block present when drive starts, not to a block that arises later in the same invocation. A budget block is refused before any step line (exit 1, naming the budget); only the owner raise recovers it. The not-converging stop below also applies before a recovery step that would start, or can only lead to, round 3. A bad class or a
   missing value exits 2.

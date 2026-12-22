@@ -71,11 +71,7 @@ function status(root: string, id: string) {
   };
 }
 
-function requireIndependent(
-  events: ReturnType<typeof snapshot>['events'],
-  result: ModelResult,
-  recover?: Recovery,
-) {
+function requireIndependent(events: ReturnType<typeof snapshot>['events'], result: ModelResult) {
   if (result.role === 'implementer') return;
   const implementation = events.findLast(
     (event) => event.from === 'implementing' && event.to === 'validating',
@@ -83,14 +79,6 @@ function requireIndependent(
   if (!implementation) throw new LedgerError('no verified implementer for assignment');
   const problems = checkResultIndependence(implementation, result);
   if (problems.length > 0) throw new LedgerError(problems.join('\n'));
-  if (recover === 'test') {
-    // Earlier validators are the models of every ledger event a validator wrote.
-    const earlier = events.find(
-      (event) => event.role === 'validator' && event.model === result.model,
-    );
-    if (earlier)
-      throw new LedgerError(`recovery validator used an earlier validator's model ${result.model}`);
-  }
 }
 
 export function requireApprovedScope(
@@ -139,7 +127,7 @@ function next(
     escalate,
     modelsRoot,
   );
-  requireIndependent(events, packet, recover);
+  requireIndependent(events, packet);
   if (existing) {
     if (last.to === 'approved') throw new LedgerError('conflicting assignment on approval');
     checkPacket(existing, packet);
@@ -237,7 +225,7 @@ function submit(
     result.head_sha !== sha
   )
     throw new LedgerError('result does not match assignment, model or current HEAD');
-  requireIndependent(events, result, recover);
+  requireIndependent(events, result);
 
   if (recover === 'test') {
     if (sha === last.sha) throw new LedgerError('test recovery must move HEAD');
