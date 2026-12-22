@@ -31,7 +31,7 @@ The implementer may port f2d4d52 (branch `spec/056-recovery-same-validator`) and
 - The model of a test recovery is chosen as today: the rail's validator model, or `tiers.large` with `--escalate`. It may equal the model of any earlier validator event.
 - The text `earlier validator's model` appears in no output of `next`, `submit` or `drive`.
 - The recovery model must still differ from the implementer's. Otherwise `next` and `drive` exit 1 with a message that contains `used the implementer's model <model>`.
-- A recovery is still a fresh session: its `blocked` to `validating` event has a `validatorAssignment` different from the one of the earlier round, and its delivery moves HEAD. A result with an unchanged HEAD is refused by `submit` with `test recovery must move HEAD`.
+- A recovery is still a fresh session: its `blocked` to `validating` event has a `validatorAssignment` that no earlier event has (a round 1 has none), and its delivery moves HEAD. A result with an unchanged HEAD is refused by `submit` with `test recovery must move HEAD`.
 - A result whose model is not its packet's model is still refused by `submit` with `result does not match assignment, model or current HEAD`.
 - Round limit, budget, gates, evidence and approval do not change.
 - Where the ledger is: `next` and `submit` use `docs/ledger/SPEC-NNN.jsonl` of the checkout they run in. `drive` works in `.factory/worktrees/SPEC-NNN`: on first use it copies the ledger there, and from then on appends only to that copy. "Ledger unchanged" for a drive refusal means that the copy, when it exists, has the same events as the ledger drive started from.
