@@ -38,6 +38,23 @@ and a stored assignment keeps its rail. `claude` runs Claude Code, `openai` runs
 checks of `next` and `submit` apply unchanged, so a validator or pr-reviewer on the implementer's model
 refuses.
 
+## Update of a conflicting branch
+
+Before each `publish` and `merge` step, drive reads develop's head D with the transport's
+`branchHead('develop')` and test-merges D into the spec HEAD in a temporary worktree; the spec checkout
+never changes and drive never fetches. No remote develop, or a clean merge, changes nothing.
+
+- D missing from the local repository: exit 1, `develop head <D> is not in the local repository; fetch develop`.
+- A conflict (the paths git leaves unmerged) outside the spec's Expected files: exit 1,
+  `SPEC-NNN conflicts with develop <D> outside its Expected files: <paths>; the owner decides the scope`.
+- Otherwise drive appends `reviewing` or `awaiting_merge` to `implementing` with `update`
+  `{develop_sha, files}` (role `planner`, model and tool `factory`) and prints step `update`
+  (role `orchestrator`, tool `factory`). The implementer session that follows gets an update packet
+  (see docs/workflow.md); the round limit never stops it and it starts no validation round.
+- A green update returns to `reviewing`: drive pushes the merge commit M to the same PR, runs the
+  pr-reviewer on M and merges M, with no validator session. A red or BLOCKED update is `blocked` and stops
+  with exit 1; only `--recover implementation` recovers it.
+
 ## Output
 
 One JSON line per step on stdout, diagnostics on stderr:
@@ -126,7 +143,7 @@ driveCommand(root: string, schemas: SchemaSet, args: string[], options?: DriveOp
 `DriveOutcome` is `{ exitCode: 0 | 1, steps: StepLine[] }`, where `steps` holds the printed lines
 (`spec`, `step`, `role`, `tool`, `state_before`, `state_after`, `exit_code`, optional `resumed`, `failure`).
 
-`step` values: `implementer`, `validator`, `publish`, `pr-reviewer`, `merge`; and for terminal reports
+`step` values: `implementer`, `validator`, `publish`, `pr-reviewer`, `merge`, `update`; and for terminal reports
 `awaiting_owner_approval` (draft) and `merged` (started already merged).
 
 Block classes: drive submits validator results without `--failure`, so a rejected validation or a failed

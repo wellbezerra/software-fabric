@@ -75,9 +75,15 @@ export function blockedMessage(event: LedgerEvent): string {
 /**
  * Picks the next step from the last ledger event. `published` is true once this tip was published.
  * `fullRound` is the round of the last full-gate event (0 when none): the implementer's delivery
- * would start validation round `fullRound + 1`, so it does not start when that is the third.
+ * would start validation round `fullRound + 1`, so it does not start when that is the third, unless
+ * `updating`: an update delivery starts no round.
  */
-export function planStep(last: LedgerEvent, published: boolean, fullRound = 0): Plan {
+export function planStep(
+  last: LedgerEvent,
+  published: boolean,
+  fullRound = 0,
+  updating = false,
+): Plan {
   switch (last.to) {
     case 'draft':
       return { kind: 'owner-gate' };
@@ -87,7 +93,8 @@ export function planStep(last: LedgerEvent, published: boolean, fullRound = 0): 
       return { kind: 'blocked', message: blockedMessage(last) };
     case 'approved':
     case 'implementing':
-      if (fullRound + 1 >= MAX_ROUND)
+      // An update never starts or counts a validation round, so the round limit does not stop it.
+      if (!updating && fullRound + 1 >= MAX_ROUND)
         return {
           kind: 'stuck',
           message: `${last.spec} is not converging: ${fullRound} validation rounds failed to deliver; the next delivery would start round ${fullRound + 1}, the third; stopping before the implementer starts`,

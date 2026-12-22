@@ -17,6 +17,11 @@ rules, which live only in `AGENTS.md` (R-04).
 prints one line per problem on stderr. Exit 0 when valid, 1 when not, 2 for invalid usage. The unit test
 `tests/unit/skills/skills.test.ts` runs the same validation, so `gate:fast` fails on an invalid skill.
 
+## Update
+
+The implementer skill has an Update section: in an update packet only, it may run `git merge` of the
+recorded develop SHA, resolve the listed files and commit the merge; it never merges a pull request.
+
 ## Use in runs
 
 `factory run` loads the skill of the packet role from `<repo>/skills`, validates it and puts its body,
