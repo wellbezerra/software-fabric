@@ -40,9 +40,11 @@ stateDiagram-v2
 
 Not every spec goes straight through:
 
-- Review findings send it back to `implementing`, and it is validated again.
-- A conflict with `develop` also sends it back, only to merge `develop` into its branch. When the
-  full gate is green, it returns straight to `reviewing`.
+- Review findings send it back to `implementing`, and it is validated again. `drive` stops before a
+  third validation round.
+- A conflict with `develop` in the spec's own files also sends it back, only to merge `develop` into
+  its branch. When the full gate is green, it returns straight to `reviewing`. A conflict in any
+  other file stops `drive` for the owner to decide.
 - A red gate or a failed validation moves it to `blocked` until someone chooses the recovery.
 - A spent budget blocks it too, until the owner signs a raise. It then returns to the state it left.
 
@@ -116,8 +118,8 @@ your-signer /tmp/challenge.json | node scripts/factory.ts approve SPEC-101
 node scripts/factory.ts drive SPEC-101
 ```
 
-- Do not skip the commit. `drive` works in a checkout of its own that starts from your `HEAD`, on
-  the branch `spec/101-my-change`, so give your branch another name.
+- Do not skip the commit. `drive` works in a separate checkout that starts from your `HEAD`, on a
+  new branch, `spec/101-my-change`. Do not use that name for your own branch.
 - Steps 2 and 3 need the environment variables listed under [Configuration](#configuration).
 - The challenge expires after 15 minutes. Once the spec is approved, the factory refuses any text
   that differs from the signed one.
@@ -156,7 +158,7 @@ unreadable input.
 | `models.yaml`              | The model of each role on each rail                                                                                                                   |
 | `FACTORY_OWNER_PUBLIC_KEY` | Absolute path to the owner's public key, outside the checkout. `approve` and `raise` need it                                                          |
 | `GITHUB_APP_TOKEN`         | The App installation token. `drive`, `publish`, `merge`, `sync` and `release` need it. Agent sessions never receive it                                |
-| `LANGWATCH_OTEL_ENDPOINT`  | Optional. Where agent sessions send telemetry. It also needs an ingest key, see [Run an assignment headless](docs/run.md)                             |
+| `LANGWATCH_OTEL_ENDPOINT`  | Optional. Where agent sessions send telemetry. It also needs an ingest key; see [Run an assignment headless](docs/run.md)                             |
 
 ## Gates and tests
 
