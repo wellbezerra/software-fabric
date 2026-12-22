@@ -89,7 +89,7 @@ The implementer may port f2d4d52 (branch `spec/056-recovery-same-validator`) and
 ## Contracts and interfaces
 
 - `schemas/packet.v1.json`, `schemas/result.v1.json` and `schemas/ledger-event.v1.json` do not change. No new flag.
-- The validator may reuse the harness exported by the SPEC-033 acceptance support file (isolated checkouts, fake sessions, in-process drive).
+- Test harness: the validator reads and imports `tests/acceptance/SPEC-033/support.ts` and the support files it re-exports (`tests/acceptance/SPEC-029/support.ts`, `tests/acceptance/SPEC-018/support.ts`). They are acceptance code, not the implementation, so R-19 allows it. They give isolated approved checkouts (`openFixture`), `next` and `submit` (`nextPacket`, `submit`), fake sessions (`fakeLaunchers`), a fake GitHub (`recordingTransport`) and an in-process `drive`. Every criterion is testable with them, so none is deferred.
 
 ## Expected files
 
