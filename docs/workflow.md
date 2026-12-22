@@ -47,6 +47,27 @@ the exact delivery SHA. A blocked outcome records the attempt and exits 1. Use
 `submit SPEC-NNN --failure implementation` or `--failure test` to classify a
 blocked validation.
 
+## Update packet
+
+When drive finds that a spec in `reviewing` or `awaiting_merge` conflicts with develop, the factory
+appends `implementing` with `update` `{develop_sha, files}` (role `planner`, model and tool `factory`,
+`sha` the reviewed head). In that state `next` issues an implementer packet that carries the same
+`update`, with `base_sha` the head and `writes` only the `update` files; a budget raise does not change
+it. The implementer merges `develop_sha`, resolves the files, commits the merge with a Conventional
+Commits message and runs `gate:fast`; a wider fix reports BLOCKED. `next` and `submit` refuse the
+delivery before any gate or ledger write, with a message starting `update delivery`, unless:
+
+- a READY delivery is a merge commit with parents `base_sha` then `develop_sha`; outside the writes every
+  path at HEAD (presence included) equals git's automatic merge of the parents; `tests/acceptance/SPEC-NNN`
+  equals the first parent's; the result declares no deviations; the message is Conventional Commits;
+- a BLOCKED delivery leaves HEAD at `base_sha`, a clean checkout and no merge in progress.
+
+`submit` then runs `gate:full` at the merge commit and appends `implementing` to `reviewing` (exit 0 and
+READY) or `blocked`, with the gate, exit code, `sha`, `update` and the last full-gate round. It starts no
+validation round. A blocked update recovers only with `--recover implementation`, whose delivery starts a
+counted validation round. The PR reviewer and every later validator must differ from each update
+implementer's model too.
+
 ## Recover a blocked spec
 
 A blocked spec resumes only through `next --recover test|implementation [--rail <rail>]`; without

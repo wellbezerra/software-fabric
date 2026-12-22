@@ -22,7 +22,22 @@ full gate and independent approval at that head, plus GitHub Actions' successful
 `factory/merge-gate` at that SHA, requests a protected merge commit (not a squash, so the reviewed
 commits reach `develop` unchanged) conditioned on the SHA, and records the verified merge in the ledger.
 
+A head that is a green update (see docs/workflow.md) is accepted by `publish` and `merge` without a new
+validator session: the ledger must hold an earlier independent VALIDATED full gate, an update implementer
+that is READY with a green `gate:full` at exactly this head, and a PR review on this head by a model
+different from every implementer. Any other head still needs validation at HEAD. `factory publish` and
+`factory merge` run directly make no develop check; `factory drive` does (docs/drive.md).
+
 If GitHub or the ledger write is interrupted, retry the same command from the same
 validated checkout; the factory verifies the branch, PR and merge state first. A
 conflicting PR or changed head needs resolution. The commands return 0 on completion, 1 on
 refusal and 2 for invalid usage.
+
+When CI ran more than once on the reviewed head, merge uses the current run: the run of
+`ci.yml` for the head with the highest `run_number`. The checks of older runs are
+superseded and ignored, green or red. To run CI again on the same head, close and reopen the
+pull request, or re-run the workflow; a re-run keeps its run and number. The current run must
+have exactly one `gate` and one `commits` check, both successful, otherwise merge refuses with
+`Required GitHub Actions check <name> is missing, ambiguous or unsuccessful`. When both pass but
+the run itself is not successful, merge refuses with
+`CI run <run_number> of the reviewed head is not successful`.

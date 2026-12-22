@@ -40,6 +40,11 @@ ledger only to block on the cost ceiling.
   `write_violations` and the diagnostic list them. The Claude sandbox confines writes to the worktree,
   not to the globs, and `git add` with force cannot be fully denied by prefix rules, so this check is
   the enforcement.
+- Update packet: the prompt gets an Update section naming the develop SHA, the files and the task, and
+  the Claude settings also allow `git merge`. The merge brings paths outside the `writes`; those equal to
+  git's automatic merge are not violations. A delivery that is not the checked merge of `base_sha` and
+  the develop SHA fails the run with a message starting `update delivery` and its result is quarantined
+  (docs/workflow.md).
 - Code: `runCommand(..., { launcher, exporter })` takes a `Launcher` and a `TraceExporter` (`src/run/types.ts`).
 
 ## Codex (`--tool codex`)

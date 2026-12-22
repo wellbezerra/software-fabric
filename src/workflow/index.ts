@@ -21,10 +21,12 @@ import {
   recoveryProblem,
   roleFor,
   savePacket,
+  updateOf,
 } from './assignment.ts';
 import { createDraft } from './draft.ts';
 import { acceptance, protectedPath } from './paths.ts';
 import { armed, changedPaths, exists, readSpec, rejectSymlinks, specFiles } from './repository.ts';
+import { updateDeliveryProblem } from './update.ts';
 
 type Command = 'new' | 'status' | 'challenge' | 'approve' | 'next' | 'submit';
 type Failure = 'implementation' | 'test';
@@ -47,6 +49,20 @@ function options(args: string[], allowed: string[]): Map<string, string> {
     values.set(name, value);
   }
   return values;
+}
+
+/** The verified implementation event and the event of every update implementer, in order. */
+export function updateImplementers(
+  events: ReturnType<typeof snapshot>['events'],
+  implementation: ReturnType<typeof snapshot>['events'][number],
+) {
+  return [
+    implementation,
+    ...events.filter(
+      (event) =>
+        event.update !== undefined && event.from === 'implementing' && event.role === 'implementer',
+    ),
+  ];
 }
 
 export function snapshot(root: string, id: string) {
@@ -77,8 +93,11 @@ function requireIndependent(events: ReturnType<typeof snapshot>['events'], resul
     (event) => event.from === 'implementing' && event.to === 'validating',
   );
   if (!implementation) throw new LedgerError('no verified implementer for assignment');
-  const problems = checkResultIndependence(implementation, result);
-  if (problems.length > 0) throw new LedgerError(problems.join('\n'));
+  // Each update implementer counts as an implementer too (R-09).
+  for (const implementer of updateImplementers(events, implementation)) {
+    const problems = checkResultIndependence(implementer, result);
+    if (problems.length > 0) throw new LedgerError(problems.join('\n'));
+  }
 }
 
 export function requireApprovedScope(
@@ -126,6 +145,7 @@ function next(
     recover,
     escalate,
     modelsRoot,
+    updateOf(events, last),
   );
   requireIndependent(events, packet);
   if (existing) {
@@ -135,7 +155,8 @@ function next(
       if (exists(join(root, packet.result_path)))
         throw new LedgerError('conflicting stored assignment');
       clean(root, `docs/ledger/${id}.jsonl`);
-      implementationChanges(root, packet.base_sha, { head_sha: sha }, packet.writes);
+      if (!packet.update)
+        implementationChanges(root, packet.base_sha, { head_sha: sha }, packet.writes);
     }
     return existing;
   }
@@ -207,6 +228,7 @@ function submit(
       recover,
       packet.escalated === true,
       modelsRoot,
+      updateOf(events, last),
     ),
   );
   if (failure && role !== 'validator')
@@ -233,7 +255,9 @@ function submit(
       throw new LedgerError(`test recovery may change only ${acceptance}/${id}`);
   }
   if (role === 'implementer') {
-    implementationChanges(root, packet.base_sha, result, packet.writes);
+    const refused = updateDeliveryProblem(root, packet, result);
+    if (refused) throw new LedgerError(refused);
+    if (!packet.update) implementationChanges(root, packet.base_sha, result, packet.writes);
   } else {
     if (packet.base_sha !== last.sha)
       throw new LedgerError('assignment base differs from ledger SHA');
@@ -247,7 +271,9 @@ function submit(
   const to =
     role === 'implementer'
       ? result.status === 'READY'
-        ? 'validating'
+        ? packet.update
+          ? 'reviewing'
+          : 'validating'
         : 'blocked'
       : role === 'validator'
         ? result.verdict === 'VALIDATED'
@@ -262,6 +288,7 @@ function submit(
     to,
     result,
     ...(failure ? { failure } : {}),
+    ...(packet.update ? { update: packet.update } : {}),
   } as const;
   const check = (digest: string, history: typeof events) => requireApprovedScope(history, digest);
   const event = recover

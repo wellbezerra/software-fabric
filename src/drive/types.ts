@@ -7,7 +7,7 @@ export type Rail = 'claude' | 'openai';
 /** The one JSON line a drive step prints on stdout. */
 export interface StepLine {
   spec: string;
-  /** `implementer`, `validator`, `pr-reviewer`, `publish`, `merge`, or a terminal report. */
+  /** `implementer`, `validator`, `pr-reviewer`, `publish`, `merge`, `update`, or a terminal report. */
   step: string;
   /** The assigned role, or `orchestrator` for publish and merge; null on a terminal report. */
   role: string | null;
