@@ -60,7 +60,12 @@ export function buildSettings(
       network: { allowedDomains: [] },
     },
     permissions: {
-      allow: [...edits.flatMap((glob) => [`Edit(${glob})`, `Write(${glob})`]), ...ALLOWED_TOOLS],
+      allow: [
+        ...edits.flatMap((glob) => [`Edit(${glob})`, `Write(${glob})`]),
+        ...ALLOWED_TOOLS,
+        // Only an update packet merges, and only the recorded develop SHA (the skill says so).
+        ...(packet.update ? ['Bash(git merge:*)'] : []),
+      ],
       deny: DENIED,
     },
   };
@@ -95,7 +100,18 @@ export function buildPrompt(
   ];
   if (pr !== undefined) lines.push(`Pull request: #${pr}`);
   if (packet.recover) lines.push('', ...recoverySection(packet.recover, packet.spec));
+  if (packet.update) lines.push('', ...updateSection(packet.update, packet.base_sha));
   return lines.join('\n');
+}
+
+/** The Update section of the prompt: the merge of develop this session must deliver. */
+function updateSection(update: NonNullable<Packet['update']>, base: string): string[] {
+  return [
+    'Update:',
+    `Develop ${update.develop_sha} conflicts with this spec branch (HEAD ${base}) on these files:`,
+    ...update.files.map((file) => `- ${file}`),
+    `Task: run git merge --no-ff --no-commit ${update.develop_sha}, resolve only those files, commit the merge with a Conventional Commits message, then run npm run gate:fast. Do not change any other path and do not touch tests/acceptance/. If a wider fix is needed, run git merge --abort, leave HEAD at ${base} and report BLOCKED with the reason in notes.`,
+  ];
 }
 
 /** The Recovery section of the prompt: what a recovery session must deliver. */

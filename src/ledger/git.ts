@@ -50,6 +50,22 @@ export function acceptanceOnly(
   return child === base;
 }
 
+/** True when `candidate` is a commit whose parents are exactly `base` then `develop`. */
+export function isUpdateMerge(
+  root: string,
+  base: string,
+  develop: string,
+  candidate: string,
+): boolean {
+  if (![base, develop, candidate].every((sha) => /^[0-9a-f]{40}$/.test(sha))) return false;
+  const parents = spawnSync(
+    'git',
+    ['--no-replace-objects', 'rev-list', '--parents', '-n', '1', candidate],
+    { cwd: root, encoding: 'utf8' },
+  );
+  return parents.status === 0 && parents.stdout.trim() === `${candidate} ${base} ${develop}`;
+}
+
 /** True when the file is a regular, factory-shaped checkpoint of `spec`, or absent. */
 function generatedCheckpoint(root: string, spec: string): boolean {
   const file = join(root, checkpointPath(spec));

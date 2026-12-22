@@ -20,17 +20,18 @@ import {
   readPrices,
 } from '../budget/index.ts';
 import { checkpointPath } from '../checkpoint/index.ts';
-import { type SchemaSet, validateText } from '../contracts/index.ts';
+import type { SchemaSet } from '../contracts/index.ts';
 import { LedgerError } from '../ledger/index.ts';
 import { loadSkill } from '../skills/index.ts';
-import { checkPacket, loadPacket, packetPath, reissue } from '../workflow/assignment.ts';
+import { checkPacket, loadPacket, packetPath, reissue, updateOf } from '../workflow/assignment.ts';
 import { requireApprovedScope, snapshot } from '../workflow/index.ts';
-import { armed, exists, read, readSpec } from '../workflow/repository.ts';
+import { armed, readSpec } from '../workflow/repository.ts';
 import { buildCodexArgs, parseCodexStream } from './codex.ts';
 import { buildTraceRequest, defaultExporter } from './export.ts';
 import { guardFile } from './guard.ts';
 import { defaultLauncher } from './launcher.ts';
 import { acquireSpecLock } from './lock.ts';
+import { resultProblem, resultState } from './result.ts';
 import { buildArgs, buildPrompt, buildSettings } from './settings.ts';
 import { tailField } from './stderr.ts';
 import {
@@ -50,6 +51,7 @@ import type {
   TraceExporter,
   WorkRole,
 } from './types.ts';
+import { deliveryRefusal, exemptMerged } from './update.ts';
 import {
   changedFactory,
   changedSince,
@@ -65,6 +67,7 @@ import {
 export { buildCodexArgs, parseCodexStream } from './codex.ts';
 export { buildTraceRequest, defaultExporter } from './export.ts';
 export { createLauncher, defaultLauncher } from './launcher.ts';
+export { resultProblem } from './result.ts';
 export { buildArgs, buildPrompt, buildSettings } from './settings.ts';
 export { bearerHeaders, childEnvironment, endpointFromEnvironment } from './telemetry.ts';
 export type * from './types.ts';
@@ -133,43 +136,6 @@ function claudeDocument(stdout: string): Record<string, unknown> | undefined {
 
 function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
-function resultState(schemas: SchemaSet, file: string) {
-  if (!exists(file)) return { exists: false, valid: false };
-  try {
-    return { exists: true, valid: validateText(schemas, file, read(file)).length === 0 };
-  } catch {
-    return { exists: true, valid: false };
-  }
-}
-
-/**
- * Why a present result file is not usable for the assignment, or null when it is. A schema failure
- * lists the schema errors; otherwise it names which of spec, role, model or head_sha mismatches.
- */
-export function resultProblem(
-  schemas: SchemaSet,
-  file: string,
-  expected: { spec: string; role: string; model: string; head: string },
-): string | null {
-  let text: string;
-  try {
-    text = read(file);
-  } catch (error) {
-    return `result file cannot be read: ${error instanceof Error ? error.message : String(error)}`;
-  }
-  const errors = validateText(schemas, file, text);
-  if (errors.length > 0) return `result does not validate against result.v1: ${errors.join('; ')}`;
-  const doc = JSON.parse(text) as Record<string, unknown>;
-  const bad = (['spec', 'role', 'model', 'head_sha'] as const)
-    .filter((key) => doc[key] !== (key === 'head_sha' ? expected.head : expected[key]))
-    .map((key) =>
-      key === 'head_sha'
-        ? `head_sha ${String(doc.head_sha)} is not the current HEAD ${expected.head}`
-        : `${key} ${String(doc[key])} is not the assigned ${expected[key]}`,
-    );
-  return bad.length > 0 ? `result does not match the assignment: ${bad.join('; ')}` : null;
 }
 
 /** Posts the span of a Codex run. Returns a warning text on any failure, never throws. */
@@ -275,7 +241,19 @@ export async function runCommand(
     tip = state.tip;
     requireApprovedScope(state.events, spec.digest);
     packet = loadPacket(schemas, packetPath(root, id, tip));
-    checkPacket(packet, reissue(root, schemas, spec, state.last, tip, packet, options.modelsRoot));
+    checkPacket(
+      packet,
+      reissue(
+        root,
+        schemas,
+        spec,
+        state.last,
+        tip,
+        packet,
+        options.modelsRoot,
+        updateOf(state.events, state.last),
+      ),
+    );
   } catch (error) {
     if (error instanceof LedgerError) throw new LedgerError(error.message, 1);
     throw error;
@@ -413,6 +391,7 @@ export async function runCommand(
             !packet.writes.some((glob) => matchesGlob(path, glob)),
         );
     }
+    violations = exemptMerged(worktree, packet, violations);
     violations = [...new Set([...violations, ...factoryViolations, ...linkedViolations])].sort();
     const result = resultState(schemas, resultFile);
     const problem = !result.exists
@@ -423,9 +402,20 @@ export async function runCommand(
           model: packet.model,
           head: headOf(worktree) ?? '',
         });
+    // An update delivery that is not the checked merge is refused before any gate or ledger write.
+    const refusal = deliveryRefusal(
+      worktree,
+      packet,
+      resultFile,
+      result.valid && problem === null && !outcome.spawnError,
+    );
     // Tampering or an invalid result: it never stays resumable. It moves to `.factory/quarantine`.
     if (
-      (violations.length > 0 || ledgerChanged || checkpointChanged || problem !== null) &&
+      (violations.length > 0 ||
+        ledgerChanged ||
+        checkpointChanged ||
+        problem !== null ||
+        refusal !== null) &&
       existsSync(resultFile)
     ) {
       const quarantine = join(root, '.factory/quarantine', id);
@@ -459,6 +449,7 @@ export async function runCommand(
     else if (outcome.timedOut) failure = `session exceeded ${minutes} minutes and was stopped`;
     else if (outcome.exitCode !== 0) failure = `${tool} exited with status ${outcome.exitCode}`;
     else if (listingFailed) failure = 'cannot list the changes in the worktree';
+    else if (refusal !== null) failure = refusal;
     else if (violations.length > 0)
       failure = `changes outside the packet writes: ${violations.join(', ')}`;
     else if (stream && !stream.completed) failure = 'codex output has no turn.completed event';

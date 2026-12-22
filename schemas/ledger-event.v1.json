@@ -31,6 +31,9 @@
         "blocked"
       ]
     },
+    "updateEvent": {
+      "required": ["update"]
+    },
     "budgetEvent": {
       "anyOf": [
         {
@@ -189,6 +192,16 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "description": "The owner raise in USD. The event carries ceiling_usd as it was before this raise; the new ceiling is ceiling_usd plus raise_usd."
+    },
+    "update": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["develop_sha", "files"],
+      "description": "A spec branch update: the develop head merged into it and the sorted files the merge conflicts on.",
+      "properties": {
+        "develop_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "files": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
     }
   },
   "dependentRequired": {
@@ -247,6 +260,11 @@
           {
             "not": {
               "$ref": "#/$defs/budgetEvent"
+            }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/updateEvent"
             }
           }
         ]
@@ -352,6 +370,11 @@
             "not": {
               "$ref": "#/$defs/budgetEvent"
             }
+          },
+          {
+            "not": {
+              "$ref": "#/$defs/updateEvent"
+            }
           }
         ]
       },
@@ -450,6 +473,17 @@
                 "const": "gate:full"
               }
             }
+          },
+          {
+            "required": ["from", "gate", "update"],
+            "properties": {
+              "from": {
+                "const": "implementing"
+              },
+              "gate": {
+                "const": "gate:full"
+              }
+            }
           }
         ]
       }
@@ -489,6 +523,29 @@
             "enum": ["implementing", "validating", "reviewing"]
           }
         }
+      }
+    },
+    {
+      "if": {
+        "required": ["update"]
+      },
+      "then": {
+        "required": ["from", "to", "sha"],
+        "oneOf": [
+          {
+            "properties": {
+              "from": { "enum": ["reviewing", "awaiting_merge"] },
+              "to": { "const": "implementing" }
+            }
+          },
+          {
+            "required": ["round"],
+            "properties": {
+              "from": { "const": "implementing" },
+              "to": { "enum": ["reviewing", "blocked"] }
+            }
+          }
+        ]
       }
     }
   ]

@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { checkpointPath } from '../checkpoint/index.ts';
 import type { SchemaSet } from '../contracts/index.ts';
 import { head } from '../ledger/git.ts';
-import { LedgerError } from '../ledger/index.ts';
+import { activeUpdate, LedgerError, transition } from '../ledger/index.ts';
 import { resultProblem, runCommand } from '../run/index.ts';
 import { lastLine } from '../run/stderr.ts';
 import { loadPacket, type Packet, packetPath } from '../workflow/assignment.ts';
 import { deliveryCommand } from '../workflow/delivery.ts';
-import { snapshot, workflow } from '../workflow/index.ts';
+import { requireApprovedScope, snapshot, workflow } from '../workflow/index.ts';
 import { syncAfterTransition } from '../workflow/project.ts';
-import { armed, exists } from '../workflow/repository.ts';
+import { armed, exists, readSpec } from '../workflow/repository.ts';
 import { ensureSpecCheckout } from './checkout.ts';
 import { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
 import {
@@ -20,6 +20,7 @@ import {
   MAX_STEPS,
   type StepLine,
 } from './types.ts';
+import { developConflict } from './update.ts';
 
 export { ensureSpecCheckout, specBranch } from './checkout.ts';
 export { blockedMessage, parseDriveArgs, planStep } from './plan.ts';
@@ -132,7 +133,12 @@ export async function driveCommand(
       const fullRound = events.findLast((event) => event.gate === 'gate:full')?.round ?? 0;
       const before = last.to;
       let recoveryStep = false;
-      let plan = planStep(last, publishedTip === tip, fullRound);
+      let plan = planStep(
+        last,
+        publishedTip === tip,
+        fullRound,
+        last.to === 'implementing' && activeUpdate(events) !== undefined,
+      );
       if (plan.kind === 'done') {
         if (steps.length === 0)
           emit({
@@ -164,6 +170,32 @@ export async function driveCommand(
         plan = { kind: 'session', role: 'pr-reviewer' };
       if (steps.length >= maxSteps)
         return stop(`${id} is not converging: ${maxSteps} steps ran in this invocation; stopping`);
+
+      if (plan.kind === 'publish' || plan.kind === 'merge') {
+        // A branch that conflicts with develop gets no CI: record an update before publishing.
+        const spec = readSpec(wt, schemas, id);
+        const update = await developConflict(wt, id, spec.text, options.transport, options.token);
+        if (update) {
+          transition(
+            wt,
+            { spec: id, issue: spec.issue, prev: tip, to: 'implementing', update },
+            (digest, history) => requireApprovedScope(history, digest),
+          );
+          publishedTip = null;
+          emit({
+            spec: id,
+            step: 'update',
+            role: 'orchestrator',
+            tool: 'factory',
+            state_before: before,
+            state_after: snapshot(wt, id).last.to,
+            exit_code: 0,
+          });
+          if ((await sync(wt, id, options.token)) !== 0)
+            return stop(`${id}: Project sync failed; rerun drive to continue`);
+          continue;
+        }
+      }
 
       const line: StepLine = {
         spec: id,

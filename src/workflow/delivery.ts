@@ -6,21 +6,11 @@ import { checkConfig, isBranch } from '../github/policy.ts';
 import { clean, head } from '../ledger/git.ts';
 import { LedgerError, transition } from '../ledger/index.ts';
 import { checkResultIndependence } from '../models/index.ts';
-import { requireApprovedScope, snapshot } from './index.ts';
+import { requireApprovedScope, snapshot, updateImplementers } from './index.ts';
 import { armed, git, read, readSpec } from './repository.ts';
 
-export async function deliveryCommand(
-  root: string,
-  schemas: SchemaSet,
-  command: 'publish' | 'merge',
-  args: string[],
-  transport?: DeliveryTransport,
-  token = process.env.GITHUB_APP_TOKEN,
-) {
-  const [id] = args;
-  if (args.length !== 1 || !id || !/^SPEC-\d{3}$/.test(id)) {
-    throw new LedgerError(`usage: factory ${command} SPEC-NNN`, 2);
-  }
+/** The configured repository, checked against the origin remote of `root`. */
+export function deliveryConfig(root: string) {
   if (!armed(root)) throw new LedgerError('Factory is disarmed');
   let config: { owner?: unknown; repo?: unknown; appId?: unknown } | undefined;
   try {
@@ -45,6 +35,57 @@ export async function deliveryCommand(
     .replace(/\.git$/, '');
   if (!allowedOrigins.includes(origin.toLowerCase()))
     throw new LedgerError('Origin differs from configured GitHub repository');
+  return { owner, repo, appId };
+}
+
+type Events = ReturnType<typeof snapshot>['events'];
+
+/**
+ * True when the last full gate proves the head: a validator's VALIDATED run, or a green update
+ * (a READY update implementer whose merge passed gate:full) on top of an earlier validated head.
+ */
+function headIsValidated(events: Events, sha: string, implementation: Events[number] | undefined) {
+  const validated = events.findLast((event) => event.gate === 'gate:full');
+  if (!implementation || validated?.to !== 'reviewing' || validated.sha !== sha) return false;
+  const independent = (event: Events[number]) =>
+    updateImplementers(events, implementation).every(
+      (implementer) => checkResultIndependence(implementer, event).length === 0,
+    );
+  if (validated.update === undefined)
+    return (
+      validated.role === 'validator' &&
+      validated.verdict === 'VALIDATED' &&
+      validated.exit_code === 0 &&
+      independent(validated)
+    );
+  // The update evidence stands on the last validator run before it, on an earlier head.
+  const earlier = events.findLast(
+    (event) => event.gate === 'gate:full' && event.update === undefined && event.to === 'reviewing',
+  );
+  return (
+    validated.role === 'implementer' &&
+    validated.verdict === 'READY' &&
+    validated.exit_code === 0 &&
+    earlier?.role === 'validator' &&
+    earlier.verdict === 'VALIDATED' &&
+    earlier.exit_code === 0 &&
+    independent(earlier)
+  );
+}
+
+export async function deliveryCommand(
+  root: string,
+  schemas: SchemaSet,
+  command: 'publish' | 'merge',
+  args: string[],
+  transport?: DeliveryTransport,
+  token = process.env.GITHUB_APP_TOKEN,
+) {
+  const [id] = args;
+  if (args.length !== 1 || !id || !/^SPEC-\d{3}$/.test(id)) {
+    throw new LedgerError(`usage: factory ${command} SPEC-NNN`, 2);
+  }
+  const { owner, repo, appId } = deliveryConfig(root);
 
   const spec = readSpec(root, schemas, id);
   const { events, tip, last } = snapshot(root, id);
@@ -55,20 +96,10 @@ export async function deliveryCommand(
   }
   const sha = head(root);
   clean(root, `docs/ledger/${id}.jsonl`);
-  const validated = events.findLast((event) => event.gate === 'gate:full');
   const implementation = events.findLast(
     (event) => event.from === 'implementing' && event.to === 'validating',
   );
-  if (
-    validated?.to !== 'reviewing' ||
-    validated.role !== 'validator' ||
-    validated.verdict !== 'VALIDATED' ||
-    validated.exit_code !== 0 ||
-    validated.sha !== sha ||
-    !implementation ||
-    checkResultIndependence(implementation, validated).length > 0 ||
-    last.sha !== sha
-  ) {
+  if (!headIsValidated(events, sha, implementation) || last.sha !== sha) {
     throw new LedgerError(
       'Current spec head requires verified independent validation and a green full gate',
     );
@@ -89,7 +120,10 @@ export async function deliveryCommand(
     approved.verdict !== 'APPROVED' ||
     approved.sha !== sha ||
     !approved.pr ||
-    checkResultIndependence(implementation, approved).length > 0
+    !implementation ||
+    updateImplementers(events, implementation).some(
+      (implementer) => checkResultIndependence(implementer, approved).length > 0,
+    )
   ) {
     throw new LedgerError(
       'Merge requires independent APPROVED review bound to the PR number and head',

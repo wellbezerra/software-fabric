@@ -61,6 +61,15 @@ round. A nonzero gate blocks progress. After a failed full run, an implementatio
 returns to implementation; a test defect needs a corrected checkout and a fresh validator
 assignment. Review requires a first-run pass with complete evidence for the tested HEAD.
 
+An `update` object (`develop_sha`, 40 hex, and a non-empty sorted `files` list) may appear on a ledger
+event and on a packet. An event with `update` is either the entry from `reviewing` or `awaiting_merge`
+to `implementing` (role `planner`, model and tool `factory`, `sha` the reviewed head, no gate) or the
+outcome of the update implementer from `implementing` to `reviewing` (`gate:full`, exit code 0, READY,
+`sha` a merge commit whose parents are the entry `sha` then `develop_sha`) or `blocked`; both keep the
+last full-gate round. Update outcomes are exempt from the `gate:fast` and VALIDATED rules. Verification
+refuses an update from another state or role and a `reviewing` outcome that is not such a merge.
+`reviewing` to `implementing` without `update` still needs CHANGES_REQUESTED.
+
 ## Checkpoints and context
 
 `checkpoint.v1.json` defines `docs/checkpoints/SPEC-NNN.json`, a disposable projection of the

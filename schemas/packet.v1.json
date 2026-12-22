@@ -30,6 +30,15 @@
     "writes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "result_path": { "type": "string", "minLength": 1 },
     "recover": { "enum": ["test", "implementation"] },
-    "escalated": { "type": "boolean" }
+    "escalated": { "type": "boolean" },
+    "update": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["develop_sha", "files"],
+      "properties": {
+        "develop_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "files": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    }
   }
 }

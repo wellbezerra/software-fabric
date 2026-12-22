@@ -7,8 +7,9 @@ import { project, publish, rejectUnsafePath } from '../checkpoint/index.ts';
 import { loadSchemas } from '../contracts/index.ts';
 import { checkBody } from '../specs/body.ts';
 import { parseFrontMatter } from '../specs/index.ts';
-import { acceptanceOnly, clean, head, runGate } from './git.ts';
+import { acceptanceOnly, clean, head, isUpdateMerge, runGate } from './git.ts';
 import {
+  activeUpdate,
   allowed,
   type Criterion,
   complete,
@@ -19,7 +20,8 @@ import {
   type TransitionRequest,
 } from './state.ts';
 
-export type { LedgerEvent, LedgerState, TransitionRequest } from './state.ts';
+export type { LedgerEvent, LedgerState, TransitionRequest, UpdateEvidence } from './state.ts';
+export { activeUpdate } from './state.ts';
 
 export class LedgerError extends Error {
   readonly exitCode: 1 | 2;
@@ -114,8 +116,12 @@ function inspect(root: string, bytes: Buffer, file: string, id: string, spec: Sp
     if (event.spec !== id || event.issue !== spec.issue) fail('wrong spec or issue');
     if (event.prev !== tip || event.from !== (events.at(-1)?.to ?? null))
       fail('broken ledger chain');
-    const problem = evidenceProblem(event, events, spec, (base, candidate) =>
-      acceptsValidationHead(root, event.spec, base, candidate),
+    const problem = evidenceProblem(
+      event,
+      events,
+      spec,
+      (base, candidate) => acceptsValidationHead(root, event.spec, base, candidate),
+      (base, develop, candidate) => isUpdateMerge(root, base, develop, candidate),
     );
     if (problem) fail(problem);
     tip = createHash('sha256').update(raw).digest('hex');
@@ -193,7 +199,8 @@ function buildEvent(
   const to = request.to;
   if (request.failure === 'budget' && !request.budget) throw new LedgerError('invalid transition');
   if (request.budget) return budgetEvent(request, last, from, request.budget);
-  if (!allowed(last, to, failure)) throw new LedgerError('invalid transition');
+  if (!allowed(last, to, failure, false, request.update !== undefined))
+    throw new LedgerError('invalid transition');
   if ((to === 'approved' || to === 'merged') && request.internal !== true) {
     throw new LedgerError('transition requires an internal input');
   }
@@ -218,6 +225,8 @@ function buildEvent(
     notes: result?.notes ?? null,
     prev: request.prev,
   };
+
+  if (request.update) return updateEvent(root, path, request, event, events, result);
 
   if (from === 'implementing' || from === 'validating') {
     const isFast = from === 'implementing';
@@ -288,6 +297,45 @@ function buildEvent(
   return event;
 }
 
+/**
+ * Completes an update event. Without a result it is the entry from review: it records the head it
+ * starts from. With an implementer result it is the outcome: a READY merge runs the full gate at its
+ * head and enters `reviewing` when green; anything else is `blocked` without a validation round.
+ */
+function updateEvent(
+  root: string,
+  path: string,
+  request: TransitionRequest,
+  event: LedgerEvent,
+  events: LedgerEvent[],
+  result: Result | undefined,
+): LedgerEvent {
+  const update = request.update as NonNullable<TransitionRequest['update']>;
+  const { last, full } = history(events);
+  const sha = head(root);
+  event.update = { develop_sha: update.develop_sha, files: [...update.files] };
+  if (!result) {
+    if (event.to !== 'implementing' || last?.sha !== sha)
+      throw new LedgerError('update requires the reviewed HEAD');
+    clean(root, path);
+    event.sha = sha;
+    return event;
+  }
+  if (last?.to !== 'implementing' || result.role !== 'implementer' || result.head_sha !== sha)
+    throw new LedgerError('result or update HEAD changed');
+  const entry = activeUpdate(events);
+  if (!entry) throw new LedgerError('invalid transition');
+  event.sha = sha;
+  event.round = full?.round ?? 1;
+  event.deviations = result.deviations ?? [];
+  if (result.status === 'READY') {
+    event.gate = 'gate:full';
+    event.exit_code = runGate(root, path, 'gate:full', sha);
+  }
+  event.to = event.gate && event.exit_code === 0 ? 'reviewing' : 'blocked';
+  return event;
+}
+
 function acquire(root: string, spec: string) {
   let armed: unknown;
   try {
@@ -345,8 +393,12 @@ function append(
         throw new LedgerError('chained requests must name the same spec and issue');
       const event = buildEvent(root, path, { ...request, prev }, events, spec);
       if (!schema('ledger-event.v1')(event)) throw new LedgerError('invalid ledger event schema');
-      const problem = evidenceProblem(event, events, spec, (base, candidate) =>
-        acceptsValidationHead(root, event.spec, base, candidate),
+      const problem = evidenceProblem(
+        event,
+        events,
+        spec,
+        (base, candidate) => acceptsValidationHead(root, event.spec, base, candidate),
+        (base, develop, candidate) => isUpdateMerge(root, base, develop, candidate),
       );
       if (problem) throw new LedgerError(problem);
       const raw = JSON.stringify(event);

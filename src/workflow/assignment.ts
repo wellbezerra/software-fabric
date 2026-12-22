@@ -3,7 +3,12 @@ import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { SchemaSet } from '../contracts/index.ts';
-import { LedgerError, type LedgerEvent } from '../ledger/index.ts';
+import {
+  activeUpdate,
+  LedgerError,
+  type LedgerEvent,
+  type UpdateEvidence,
+} from '../ledger/index.ts';
 import { checkModelsText, getModel } from '../models/index.ts';
 import { acceptance, expectedPaths, protectedPath, publicContracts } from './paths.ts';
 import { exists, git, read, type readSpec, rejectSymlinks } from './repository.ts';
@@ -26,6 +31,13 @@ export interface Packet {
   recover?: Recovery;
   /** Set when a test recovery uses the rail's large tier model (SPEC-033). */
   escalated?: boolean;
+  /** Set on the assignment of an update: merge this develop head and resolve these files. */
+  update?: UpdateEvidence;
+}
+
+/** The update the implementer of the current `implementing` state carries, if any. */
+export function updateOf(events: LedgerEvent[], last: LedgerEvent): UpdateEvidence | undefined {
+  return last.to === 'implementing' ? activeUpdate(events)?.update : undefined;
 }
 
 export function roleFor(event: LedgerEvent, recover?: Recovery): WorkRole {
@@ -88,6 +100,7 @@ export function makePacket(
   recoverClass?: Recovery,
   escalateRequested = false,
   modelsRoot = root,
+  update?: UpdateEvidence,
 ): Packet {
   const stored =
     recoverClass === undefined && event.to === 'blocked'
@@ -141,13 +154,18 @@ export function makePacket(
     reads: [...new Set([spec.path, ...readable])],
     writes:
       role === 'implementer'
-        ? expectedPaths(spec.text)
+        ? update
+          ? [...update.files]
+          : expectedPaths(spec.text)
         : role === 'validator'
           ? [`${acceptance}/${event.spec}/**`]
           : [],
     result_path: `.factory/results/${event.spec}/${tip}.json`,
     ...(recover ? { recover } : {}),
     ...(escalate ? { escalated: true } : {}),
+    ...(update && role === 'implementer'
+      ? { update: { develop_sha: update.develop_sha, files: [...update.files] } }
+      : {}),
   };
   if (!schemas.get('packet.v1')?.(packet)) throw new LedgerError('invalid assignment packet');
   return packet;
@@ -162,9 +180,22 @@ export function reissue(
   tip: string,
   stored: Packet,
   modelsRoot = root,
+  update?: UpdateEvidence,
 ): Packet {
   const { base_sha: sha, rail } = stored;
-  return makePacket(root, schemas, spec, event, tip, sha, rail, undefined, false, modelsRoot);
+  return makePacket(
+    root,
+    schemas,
+    spec,
+    event,
+    tip,
+    sha,
+    rail,
+    undefined,
+    false,
+    modelsRoot,
+    update,
+  );
 }
 
 export function packetPath(root: string, id: string, tip: string): string {
