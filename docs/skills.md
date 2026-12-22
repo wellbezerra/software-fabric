@@ -19,8 +19,9 @@ prints one line per problem on stderr. Exit 0 when valid, 1 when not, 2 for inva
 
 ## Update
 
-The implementer skill has an Update section: in an update packet only, it may run `git merge` of the
-recorded develop SHA, resolve the listed files and commit the merge; it never merges a pull request.
+The implementer skill has an Update section: the factory starts the merge of the recorded develop
+SHA, and the skill resolves the listed files, runs `git add` and commits the merge; it runs no `git merge`
+and never merges a pull request.
 
 ## Use in runs
 

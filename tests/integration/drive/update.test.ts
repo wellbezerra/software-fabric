@@ -143,7 +143,7 @@ it('AC3 gives the update implementer a marked packet, even with two rounds recor
   expect(seen?.writes).toEqual(['README.md']);
   expect(prompt).toContain(d);
   expect(prompt).toContain('- README.md');
-  expect(prompt).toContain('git merge --no-ff --no-commit');
+  expect(prompt).toContain('chore(SPEC-009): merge develop into the spec branch');
   expect(launched.calls.filter((call) => call.role === 'implementer')).toHaveLength(3);
 });
 

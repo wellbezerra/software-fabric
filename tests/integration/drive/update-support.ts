@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -79,18 +78,15 @@ export const verdictResult = (
   ...extra,
 });
 
-export const mergeDevelop = (call: LaunchSpec, packet: Packet) =>
-  spawnSync('git', ['merge', '--no-ff', '--no-commit', packet.update?.develop_sha ?? ''], {
-    cwd: call.cwd,
-    encoding: 'utf8',
-  });
+/** The factory has started the merge before the session: nothing to run here. */
+export const mergeDevelop = (_call: LaunchSpec, _packet: Packet) => undefined;
 
 export type Merge = (call: LaunchSpec, packet: Packet) => Record<string, unknown> | null;
 
 export function defaultUpdate(call: LaunchSpec, packet: Packet) {
   mergeDevelop(call, packet);
   text('README.md', 'one\nresolved\nthree\n', call.cwd);
-  commitAll(call.cwd, 'chore(SPEC-009): merge develop');
+  commitAll(call.cwd, 'chore(SPEC-009): merge develop into the spec branch');
   return result(call, packet);
 }
 

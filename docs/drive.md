@@ -50,7 +50,7 @@ never changes and drive never fetches. No remote develop, or a clean merge, chan
 - Otherwise drive appends `reviewing` or `awaiting_merge` to `implementing` with `update`
   `{develop_sha, files}` (role `planner`, model and tool `factory`) and prints step `update`
   (role `orchestrator`, tool `factory`). The implementer session that follows gets an update packet
-  (see docs/workflow.md); the round limit never stops it and it starts no validation round.
+  (see docs/workflow.md); `run` starts its merge first and undoes it when nothing is delivered, and drive settles the checkout the same way before it submits a saved result; the round limit never stops it and it starts no validation round.
 - A green update returns to `reviewing`: drive pushes the merge commit M to the same PR, runs the
   pr-reviewer on M and merges M, with no validator session. A red or BLOCKED update is `blocked` and stops
   with exit 1; only `--recover implementation` recovers it.

@@ -25,13 +25,16 @@ it('names the develop SHA, the files and the task in an update prompt only', () 
   expect(prompt).toContain(develop);
   expect(prompt).toContain('- README.md');
   expect(prompt).toContain('- src/a.ts');
-  expect(prompt).toContain(`git merge --no-ff --no-commit ${develop}`);
+  expect(prompt).not.toContain('git merge --no-ff');
+  expect(prompt).toContain('git add');
+  expect(prompt).toContain('gate:fast');
+  expect(prompt).toContain('chore(SPEC-048): merge develop into the spec branch');
   expect(prompt).toContain('report BLOCKED');
   expect(buildPrompt(packet(), resultFile, 'SKILL')).not.toContain('Update:');
 });
 
-it('allows git merge only in an update packet', () => {
+it('allows git merge in no packet', () => {
   const allow = (value: Packet) => buildSettings(value, resultFile, null).permissions.allow;
-  expect(allow(packet(update))).toContain('Bash(git merge:*)');
-  expect(allow(packet())).not.toContain('Bash(git merge:*)');
+  expect(allow(packet(update)).some((rule) => rule.includes('git merge'))).toBe(false);
+  expect(allow(packet()).some((rule) => rule.includes('git merge'))).toBe(false);
 });
