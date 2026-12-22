@@ -34,6 +34,7 @@ Apart from the role skills, `.agents/skills/` holds third-party skills for Codex
 holds equal copies for Claude Code (copies, not links: some suites copy every tracked file one by one).
 `AGENTS.md` says when to use each. `factory skills check` does not cover them, `factory run` does not put
 them in a prompt, and Biome skips `.agents` so the files stay equal to the hashes in `skills-lock.json`. To
-update them, run `npx skills@latest update` on a branch and read the diff before merging: a skill runs with
-the permissions of the session that loads it.
+update them, run `npx skills@latest update` on a branch, check that `diff -r .agents/skills .claude/skills`
+prints nothing, and read the diff before merging: a skill runs with the permissions of the session that
+loads it.
 
