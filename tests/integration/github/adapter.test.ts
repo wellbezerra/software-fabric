@@ -394,3 +394,55 @@ describe('GitHubDelivery refs and pull requests', () => {
     expect(() => new GitHubDelivery('/x', config, undefined)).toThrow(/GITHUB_APP_TOKEN/);
   });
 });
+
+describe('GitHubDelivery closeIssue', () => {
+  it('closes an open issue as completed and verifies it', async () => {
+    const { delivery, calls } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => ({ state: 'closed' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(true);
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      state: 'closed',
+      state_reason: 'completed',
+    });
+  });
+
+  it('leaves an already closed issue untouched', async () => {
+    const { delivery, calls } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'closed' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(true);
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('reports false when the issue stays open', async () => {
+    const { delivery } = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => ({ state: 'open' }),
+    });
+    await delivery.verifyIdentity(config);
+    expect(await delivery.closeIssue(5)).toBe(false);
+  });
+});
+
+describe('GitHubDelivery closeIssue refusals', () => {
+  it('refuses a pull request number and rejects when the PATCH throws', async () => {
+    const pull = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open', pull_request: {} }),
+    });
+    await pull.delivery.verifyIdentity(config);
+    expect(await pull.delivery.closeIssue(5)).toBe(false);
+    expect(pull.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    const failing = adapter({
+      [`GET ${prefix}/issues/5`]: () => ({ state: 'open' }),
+      [`PATCH ${prefix}/issues/5`]: () => {
+        throw new Error('refused');
+      },
+    });
+    await failing.delivery.verifyIdentity(config);
+    await expect(failing.delivery.closeIssue(5)).rejects.toThrow();
+  });
+});
